@@ -127,7 +127,7 @@ Not scheduled through `pg_cron`: set the cadence under
 | Auth | Google OAuth via Supabase; single-user gate via `ALLOWED_USER_EMAIL` |
 | PWA | Service worker (`sw.js`) + Web Push via Supabase Edge Function (Deno, SubtleCrypto VAPID) |
 | Charts | Recharts |
-| Testing | Vitest 4 + Testing Library (1369 tests, 95.90% line coverage) + Playwright |
+| Testing | Vitest 4 + Testing Library (1409 tests, 96.00% line coverage) + Playwright |
 | Hosting | Vercel (Fluid Compute) |
 
 ---
@@ -320,16 +320,19 @@ npm run dev   # Turbopack dev server → http://localhost:3000
 | --- | --- | --- | --- |
 | `chat-attachments` | **Private** | migration 020 | File/image/audio uploads in AI chat |
 | `task-attachments` | **Private** | migration 020 | File attachments on tasks |
-| `avatars` | Public | migration 20261125090000 | User profile photos (5 MB, JPG / PNG / WebP / GIF) |
+| `avatars` | Public | `/api/profile/avatar` on first upload (same settings as migration 20261125090000) | User profile photos (5 MB, JPG / PNG / WebP / GIF) |
 
 Both attachment buckets are private by design: content is served through
 short-lived signed URLs, and RLS on `storage.objects` restricts every operation
 to objects under the caller's own `<user_uuid>/` path prefix. Making either
 bucket public would expose every attachment to anyone holding the object URL.
 
-`avatars` is created by migration `20261125090000` (run it in the SQL editor)
-and holds profile photos that are intentionally world-readable. Its three
-policies below are still a Dashboard step — without them every upload fails.
+`avatars` holds profile photos that are intentionally world-readable. Uploads
+go through `/api/profile/avatar`, which writes with the service-role key: it
+creates the bucket when it is missing, makes a hand-made (private) one public
+with the 5 MB / image-only limits, and needs no Storage policies
+(`lib/avatar-storage.ts`). Migration `20261125090000` and the three `avatars`
+policies below are optional; they no longer gate uploads.
 
 #### Storage policies — Dashboard only
 
@@ -341,7 +344,7 @@ policies below are still a Dashboard step — without them every upload fails.
 only bucket creation and the private flag (`storage.buckets` does grant
 `postgres` DML).
 
-Create these nine policies under **Dashboard → Storage → \<bucket\> → Policies**,
+Create these policies under **Dashboard → Storage → \<bucket\> → Policies** (the six attachment ones are required; the three `avatars` ones are optional),
 all targeting the `authenticated` role. RLS is already enabled by Supabase.
 
 | Bucket | Operation | Expression |
@@ -360,7 +363,8 @@ all targeting the `authenticated` role. RLS is already enabled by Supabase.
 profile photo's URL is saved in the user's metadata and shown in the Topbar on
 every page, so it cannot be a short-lived signed URL. Object names are
 `<user-id>/avatar-<random uuid>.<ext>`, the bucket itself caps files at 5 MB and
-JPG / PNG / WebP / GIF, and writes still need the policies above.
+JPG / PNG / WebP / GIF. The browser shrinks a photo to 512 px JPEG before
+upload (`lib/avatar-image.ts`), so a large camera photo still fits.
 
 **Do not add an UPDATE policy.** With RLS on and no UPDATE policy, updates are
 denied outright. A USING-only UPDATE policy would constrain which rows may
@@ -434,7 +438,7 @@ Migrations are append-only; never edit an applied file.
 
 **3. Storage** — migration `020` creates the two attachment buckets and pins
 them private; migration `20261125090000` creates the public `avatars` bucket
-for profile photos. The nine object policies are a **Dashboard** step (see "Storage policies —
+for profile photos (the app also creates it on first upload). The six attachment policies are a **Dashboard** step (see "Storage policies —
 Dashboard only" above); they cannot be created from the SQL editor. Verify:
 
 ```sql
@@ -516,8 +520,8 @@ curl -s https://<your-app>/api/mcp \
 
 | Metric | Value |
 | --- | --- |
-| Test count | 1369 passing across 68 test files |
-| Line coverage | 95.90% on `lib/**` |
+| Test count | 1409 passing across 72 test files |
+| Line coverage | 96.00% on `lib/**` |
 | DB tables | 32 (RLS enabled on all) |
 | AI tools | 91 (65 AUTO + 17 REVERSIBLE + 9 APPROVAL) |
 | Migrations | 27 files (001–023 plus 4 timestamped migrations: 3 hardening, 1 `avatars` bucket) |

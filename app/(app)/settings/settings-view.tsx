@@ -41,7 +41,8 @@ import { toast } from "sonner";
 import { todayISO } from "@/lib/format";
 import { loadProfile, type ProfileData } from "@/lib/data/modules";
 import { isFreshSnapshot, type ServerSnapshot } from "@/lib/data/snapshot";
-import { AVATAR_MIME_EXTENSIONS, MAX_AVATAR_BYTES, avatarUploadErrorMessage } from "@/lib/avatar";
+import { AVATAR_MIME_EXTENSIONS, MAX_AVATAR_BYTES } from "@/lib/avatar";
+import { shrinkAvatar } from "@/lib/avatar-image";
 
 const MODULES = [
   { href: "/productivity", label: "Productivity", description: "Tasks, projects, kanban",          icon: CheckSquare, iconCls: "text-mod-tasks",    bgCls: "bg-mod-tasks-tint" },
@@ -53,15 +54,6 @@ const MODULES = [
   { href: "/assistant",    label: "AI Assistant", description: "Gemini chat with tool access",     icon: RiseLogo,    iconCls: "",                      bgCls: "bg-brand-tint" },
   { href: "/analytics",    label: "Analytics",    description: "Charts across all modules",        icon: BarChart2,   iconCls: "text-mod-tasks",    bgCls: "bg-mod-tasks-tint" },
 ];
-
-
-function metadataString(
-  metadata: Record<string, unknown>,
-  key: string,
-): string | null {
-  const value = metadata[key];
-  return typeof value === "string" ? value : null;
-}
 
 // Push-notification state stays client-only: it reads the browser's
 // Notification permission and service-worker subscription.
@@ -147,58 +139,63 @@ export function SettingsView({ initial }: { initial: ServerSnapshot<ProfileData>
   }
 
   async function handleAvatarUpload(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const extension = AVATAR_MIME_EXTENSIONS[file.type];
-    if (!extension) {
+    const picked = e.target.files?.[0];
+    if (!picked) return;
+    if (!picked.type.startsWith("image/")) {
       toast.error("Use a JPG, PNG, WebP, or GIF image");
-      e.target.value = "";
-      return;
-    }
-    if (file.size > MAX_AVATAR_BYTES) {
-      toast.error("Profile photos must be 5 MB or smaller");
       e.target.value = "";
       return;
     }
     setUploadingAvatar(true);
     try {
-      const supabase = createClient();
-      // getUser() again: avatar_path lives in user_metadata and has to be the
-      // server's current value, or a second upload orphans the previous file.
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
-      const oldPath = metadataString(user.user_metadata ?? {}, "avatar_path");
-      const path = `${user.id}/avatar-${crypto.randomUUID()}.${extension}`;
-      const { error: uploadError } = await supabase.storage
-        .from("avatars")
-        .upload(path, file, { upsert: false, contentType: file.type });
-      if (uploadError) {
-        console.error("[settings] avatar upload failed:", uploadError.message);
-        toast.error(avatarUploadErrorMessage(uploadError.message));
+      // Shrink first: a phone camera photo is often over the 5 MB limit.
+      const file = await shrinkAvatar(picked);
+      if (!AVATAR_MIME_EXTENSIONS[file.type]) {
+        toast.error("Use a JPG, PNG, WebP, or GIF image");
         return;
       }
-      const { data: urlData } = supabase.storage.from("avatars").getPublicUrl(path);
-      const url = urlData.publicUrl;
-      const { error: metadataError } = await supabase.auth.updateUser({
-        data: { avatar_url: url, avatar_path: path },
+      if (file.size > MAX_AVATAR_BYTES) {
+        toast.error("Profile photos must be 5 MB or smaller");
+        return;
+      }
+      // The server writes the photo and saves avatar_url / avatar_path, so the
+      // upload no longer depends on the 'avatars' Storage policies.
+      const form = new FormData();
+      form.append("file", file);
+      const res = await fetch("/api/profile/avatar", {
+        method: "POST",
+        body: form,
       });
-      if (metadataError) {
-        await supabase.storage.from("avatars").remove([path]);
-        toast.error("Could not save the new photo");
+      if (!res.ok) {
+        const message = (await res.text()).trim();
+        toast.error(
+          message && message.length < 160
+            ? message
+            : "Photo upload failed. Please try again",
+        );
         return;
       }
-      if (oldPath && oldPath !== path) {
-        const { error: cleanupError } = await supabase.storage
-          .from("avatars")
-          .remove([oldPath]);
-        if (cleanupError) console.error("[settings] old avatar cleanup failed", cleanupError.message);
+      const body: unknown = await res.json();
+      const url =
+        typeof body === "object" &&
+        body !== null &&
+        "url" in body &&
+        typeof body.url === "string"
+          ? body.url
+          : null;
+      if (!url) {
+        toast.error("Photo upload failed. Please try again");
+        return;
       }
       setAvatarUrl(url);
-      // Same reason as the name save — refresh the token so the Topbar avatar
-      // changes now rather than at the next rotation.
-      await supabase.auth.refreshSession();
+      // updateUser() on the server does not re-issue this tab's access token;
+      // refresh it so the Topbar avatar changes now, not at the next rotation.
+      await createClient().auth.refreshSession();
       router.refresh();
       toast.success("Photo updated");
+    } catch (error) {
+      console.error("[settings] avatar upload failed:", error);
+      toast.error("Photo upload failed. Please try again");
     } finally {
       setUploadingAvatar(false);
       e.target.value = "";

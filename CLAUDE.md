@@ -12,7 +12,7 @@ RISE is a single-user personal AI operating system that consolidates task manage
 
 - **Zero Regressions:** Ensure all 8 core functional modules render and operate error-free across updates.
 - **Architectural Parity:** Extend or remediate capabilities matching localized component and hook implementation styles.
-- **Testing Standard:** Maintain ≥ 85% Vitest line coverage strictly inside `lib/**` paths (excluding `lib/types/`). Current: 1369 tests, 95.90% lines — target met. The largest remaining gaps are `use-tasks.ts` (46.91%) and `use-is-desktop.ts` (0%).
+- **Testing Standard:** Maintain ≥ 85% Vitest line coverage strictly inside `lib/**` paths (excluding `lib/types/`). Current: 1409 tests, 96.00% lines — target met. The largest remaining gaps are `use-tasks.ts` (46.91%) and `use-is-desktop.ts` (0%).
 - **Authorization Verification:** Enforce explicit confirmation dialog gates for destructive AI assistant operations—never bypass `APPROVAL_TOOLS`.
 
 ## Tech Stack & Core Constraints
@@ -295,6 +295,7 @@ app/
   api/oauth/                OAuth 2.1 authorization server (authorize + token) for the claude.ai web / Desktop connector
   .well-known/oauth-*/      OAuth discovery metadata (RFC 9728 protected-resource, RFC 8414 authorization-server)
   api/push/                 Web Push subscription management (subscribe, unsubscribe, vapid-public-key)
+  api/profile/avatar/       Profile photo upload — service-role write, creates the public `avatars` bucket if missing
   auth/callback/            OAuth verification interchange and session validation routes
 
 components/
@@ -354,6 +355,7 @@ lib/
     middleware.ts           Session lifecycle handlers, ALLOWED_USER_EMAIL enforcement, token refresh
     jwks.ts                 Process-wide JWKS cache (10-min TTL, single-flight) passed to getClaims()
     current-user.ts         currentUserId() — user id from the locally verified token; no auth.getUser() hop
+    admin.ts                getServiceRoleClient() — cached service-role client for server routes (bypasses RLS: scope by hand)
   finance/
     net-worth.ts            summarizeNetWorth() — active wallets + owed to you − you owe (open debts only)
     month.ts                summarizeMonth() / savingRate() / spentByCategory() / budgetLevel() — 75% and 100% bands
@@ -372,7 +374,9 @@ lib/
   wellness/streak.ts        habitStreak() — consecutive completed scheduled days back from yesterday, Dubai dates;
                             used by Home and the Wellness page, which both load STREAK_WINDOW_DAYS (30) of logs,
                             so a longer streak reads "30+"
-  avatar.ts                 Profile photo rules (types, 5 MB) shared with the `avatars` bucket + avatarUploadErrorMessage()
+  avatar.ts                 Profile photo rules (types, 5 MB, isOwnAvatarPath, fitWithin) shared with the `avatars` bucket + avatarUploadErrorMessage()
+  avatar-image.ts           shrinkAvatar() — browser-side 512 px JPEG before upload (GIF passes through)
+  avatar-storage.ts         ensureAvatarBucket() — /api/profile/avatar creates/fixes the public bucket itself, so no policies are needed
   area-colors.ts            AREA_META / AREA_LIST / areaTint() — life-area colors as --area-* CSS tokens
   task-attachments.ts       Private-bucket attachment helpers: attachmentPath() recovers legacy object keys
   utils.ts                  cn() utility (twMerge + clsx) and general class utilities

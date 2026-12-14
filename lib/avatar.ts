@@ -37,3 +37,40 @@ export function avatarUploadErrorMessage(message: string): string {
   }
   return "Photo upload failed. Please try again";
 }
+
+/** The Storage bucket profile photos live in. */
+export const AVATAR_BUCKET = "avatars";
+
+/** Longest side, in pixels, a photo is shrunk to before upload. */
+export const AVATAR_MAX_SIDE = 512;
+
+/**
+ * Scales width × height down to fit inside a max × max square, keeping the
+ * aspect ratio. Never scales up, and never returns a side below 1 px.
+ */
+export function fitWithin(
+  width: number,
+  height: number,
+  max: number,
+): { width: number; height: number } {
+  const scale = Math.min(1, max / Math.max(width, height));
+  return {
+    width: Math.max(1, Math.round(width * scale)),
+    height: Math.max(1, Math.round(height * scale)),
+  };
+}
+
+const AVATAR_FILE_NAME = /^avatar-[0-9a-f-]{36}\.(?:jpg|png|webp|gif)$/;
+
+/**
+ * True when `path` is a photo this user uploaded: "<user-id>/avatar-<uuid>.<ext>".
+ * The server only ever deletes a path that passes this, so a tampered
+ * avatar_path in user_metadata cannot point the cleanup at someone else's file.
+ */
+export function isOwnAvatarPath(path: unknown, userId: string): path is string {
+  if (typeof path !== "string" || !userId) return false;
+  const prefix = `${userId}/`;
+  return (
+    path.startsWith(prefix) && AVATAR_FILE_NAME.test(path.slice(prefix.length))
+  );
+}
