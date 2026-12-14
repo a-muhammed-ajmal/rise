@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Square, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
 export type AudioRecorderProps = {
@@ -104,33 +103,35 @@ export function AudioRecorder({ onRecordingComplete, onCancel }: AudioRecorderPr
   }
 
   return (
-    <div className="flex items-center gap-3 px-4 py-2 bg-card border-[1.5px] border-border shadow-card rounded-xl">
-      {/* Animated recording indicator — brand pulse */}
-      <span
-        className={cn(
-          "inline-block w-3 h-3 rounded-full bg-brand shrink-0",
-          "animate-[brand-pulse_1.5s_ease-in-out_infinite]",
-        )}
-        aria-hidden
-      />
+    <div
+      className="flex items-center gap-3 rounded-3xl border-[1.5px] border-border bg-card p-1.5 pl-4 shadow-card"
+      role="status"
+      aria-label={`Recording ${formatElapsed(elapsed)}`}
+    >
+      {/* Recording indicator — destructive tint so it reads as "live" */}
+      <span className="relative flex h-3 w-3 shrink-0" aria-hidden>
+        <span className="absolute inset-0 animate-ping rounded-full bg-destructive/50" />
+        <span className="relative h-3 w-3 rounded-full bg-destructive" />
+      </span>
 
       {/* Elapsed timer */}
       <span className="font-mono text-sm tabular-nums text-foreground">
         {formatElapsed(elapsed)}
       </span>
 
-      <span className="text-xs text-muted-foreground flex-1">Recording…</span>
-
-      {/* Stop */}
-      <Button
-        type="button"
-        size="icon"
-        aria-label="Stop recording"
-        onClick={handleStop}
-        className="h-11 w-11 shrink-0 bg-destructive text-destructive-foreground hover:bg-destructive/90"
-      >
-        <Square className="w-4 h-4 fill-current" />
-      </Button>
+      {/* Animated level bars */}
+      <span className="flex h-6 flex-1 items-center gap-[3px]" aria-hidden>
+        {Array.from({ length: 18 }, (_, i) => (
+          <span
+            key={i}
+            className="w-[3px] flex-1 max-w-[3px] animate-pulse rounded-full bg-brand"
+            style={{
+              height: `${30 + ((i * 37) % 70)}%`,
+              animationDelay: `${(i % 6) * 120}ms`,
+            }}
+          />
+        ))}
+      </span>
 
       {/* Cancel */}
       <Button
@@ -139,9 +140,20 @@ export function AudioRecorder({ onRecordingComplete, onCancel }: AudioRecorderPr
         size="icon"
         aria-label="Cancel recording"
         onClick={handleCancel}
-        className="h-11 w-11 shrink-0"
+        className="h-11 w-11 shrink-0 rounded-full text-muted-foreground"
       >
         <X className="w-4 h-4" />
+      </Button>
+
+      {/* Stop */}
+      <Button
+        type="button"
+        size="icon"
+        aria-label="Stop recording"
+        onClick={handleStop}
+        className="h-11 w-11 shrink-0 rounded-full bg-destructive text-destructive-foreground hover:bg-destructive/90"
+      >
+        <Square className="w-4 h-4 fill-current" />
       </Button>
     </div>
   );

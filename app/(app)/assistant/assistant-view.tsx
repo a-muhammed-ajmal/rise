@@ -26,6 +26,7 @@ import {
   Music,
   SquarePen,
   Sparkles,
+  Square,
   Target,
   ListChecks,
   Wallet,
@@ -465,6 +466,9 @@ function AssistantContent({ initial }: { initial: ServerSnapshot<ConversationDat
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Aborts the in-flight chat request when the user taps Stop.
+  const abortRef = useRef<AbortController | null>(null);
+  const [streaming, setStreaming] = useState(false);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -678,6 +682,9 @@ function AssistantContent({ initial }: { initial: ServerSnapshot<ConversationDat
     setInput("");
     setPendingAttachments([]);
     setLoading(true);
+    setStreaming(true);
+    const controller = new AbortController();
+    abortRef.current = controller;
 
     const userMsg: Message = {
       id: crypto.randomUUID(),
@@ -712,6 +719,7 @@ function AssistantContent({ initial }: { initial: ServerSnapshot<ConversationDat
           messages: apiMessages,
           historyOffset: newMessages.length - apiMessages.length,
         }),
+        signal: controller.signal,
       });
 
       // A refusal (rate limit, expired session) has no SSE stream to read.
@@ -812,19 +820,24 @@ function AssistantContent({ initial }: { initial: ServerSnapshot<ConversationDat
         }
       }
     } catch (err) {
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: assistantId,
-          role: "assistant",
-          content:
-            err instanceof ChatRequestError
-              ? chatErrorMessage(err.status)
-              : "Sorry, something went wrong. Please try again.",
-        },
-      ]);
+      // A user-initiated stop keeps whatever already streamed in; it is not an error.
+      if (!controller.signal.aborted) {
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: assistantId,
+            role: "assistant",
+            content:
+              err instanceof ChatRequestError
+                ? chatErrorMessage(err.status)
+                : "Sorry, something went wrong. Please try again.",
+          },
+        ]);
+      }
     }
 
+    abortRef.current = null;
+    setStreaming(false);
     setLoading(false);
 
     // Persist final state after response completes
@@ -832,6 +845,10 @@ function AssistantContent({ initial }: { initial: ServerSnapshot<ConversationDat
       scheduleSave(finalMsgs, conversationId);
       return finalMsgs;
     });
+  }
+
+  function stopGenerating() {
+    abortRef.current?.abort();
   }
 
   function dismissApproval(token: string) {
@@ -1247,20 +1264,32 @@ function AssistantContent({ initial }: { initial: ServerSnapshot<ConversationDat
             style={{ height: "auto" }}
           />
 
-          {/* Send button */}
-          <Button
-            onClick={() => void sendMessage(input)}
-            disabled={loading || !hasReadyContent || isUploading}
-            size="icon"
-            aria-label="Send message"
-            className="shrink-0 h-11 w-11 rounded-full"
-          >
-            {loading ? (
-              <Loader2 className="w-4 h-4 animate-spin" />
-            ) : (
-              <Send className="w-4 h-4" />
-            )}
-          </Button>
+          {/* Send / Stop button */}
+          {streaming ? (
+            <Button
+              type="button"
+              onClick={stopGenerating}
+              size="icon"
+              aria-label="Stop generating"
+              className="shrink-0 h-11 w-11 rounded-full"
+            >
+              <Square className="w-4 h-4 fill-current" />
+            </Button>
+          ) : (
+            <Button
+              onClick={() => void sendMessage(input)}
+              disabled={loading || !hasReadyContent || isUploading}
+              size="icon"
+              aria-label="Send message"
+              className="shrink-0 h-11 w-11 rounded-full"
+            >
+              {loading ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Send className="w-4 h-4" />
+              )}
+            </Button>
+          )}
         </div>
         <p className="hidden md:block text-xs text-muted-foreground text-center mt-2">
           Press Enter to send · Shift+Enter for new line
