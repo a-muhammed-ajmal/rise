@@ -7,6 +7,7 @@ import { z } from "zod";
 import { createClient } from "@/lib/supabase/client";
 import { currentUserId } from "@/lib/supabase/current-user";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { AttachmentChip } from "@/components/assistant/attachment-chip";
@@ -31,6 +32,7 @@ import {
   Check,
   RotateCcw,
   History,
+  Trash2,
   Target,
   ListChecks,
   Wallet,
@@ -51,6 +53,7 @@ import {
   loadLatestConversation,
   loadConversationList,
   loadConversationById,
+  deleteConversation,
   type ConversationData,
   type ConversationSummary,
 } from "@/lib/data/modules";
@@ -492,6 +495,7 @@ function AssistantContent({ initial }: { initial: ServerSnapshot<ConversationDat
   const [historyOpen, setHistoryOpen] = useState(false);
   const [history, setHistory] = useState<ConversationSummary[]>([]);
   const [historyListLoading, setHistoryListLoading] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<ConversationSummary | null>(null);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -947,6 +951,35 @@ function AssistantContent({ initial }: { initial: ServerSnapshot<ConversationDat
     } catch (error) {
       console.error("[assistant] conversation open failed:", error);
       toast.error("Couldn't open that chat.");
+    }
+  }
+
+  async function confirmDeleteConversation() {
+    const target = deleteTarget;
+    if (!target) return;
+    try {
+      const userId = await currentUserId();
+      if (!userId) return;
+      await deleteConversation(supabase, userId, target.id);
+      setHistory((prev) => prev.filter((c) => c.id !== target.id));
+      if (target.id === conversationId) {
+        // The open chat was deleted: drop it and any pending save, or the
+        // debounced save would write it straight back.
+        if (saveTimerRef.current) {
+          clearTimeout(saveTimerRef.current);
+          saveTimerRef.current = null;
+        }
+        abortRef.current?.abort();
+        setMessages([]);
+        setConversationId(null);
+        setPendingApprovals([]);
+      }
+      toast.success("Chat deleted");
+    } catch (error) {
+      console.error("[assistant] conversation delete failed:", error);
+      toast.error("Couldn't delete that chat. Please try again.");
+    } finally {
+      setDeleteTarget(null);
     }
   }
 
@@ -1479,29 +1512,51 @@ function AssistantContent({ initial }: { initial: ServerSnapshot<ConversationDat
               </p>
             ) : (
               history.map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  onClick={() => void openConversation(c.id)}
-                  className={cn(
-                    "w-full text-left rounded-xl border-[1.5px] bg-card px-3 py-2.5 min-h-[56px] tappable card-hover",
-                    c.id === conversationId
-                      ? "border-[var(--border-brand)] bg-brand-tint"
-                      : "border-border",
-                  )}
-                >
-                  <span className="block text-sm font-medium truncate">
-                    {c.title}
-                  </span>
-                  <span className="block text-xs text-muted-foreground mt-0.5">
-                    {formatDateTime(c.updatedAt)}
-                  </span>
-                </button>
+                <div key={c.id} className="flex items-stretch gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => void openConversation(c.id)}
+                    className={cn(
+                      "flex-1 min-w-0 text-left rounded-xl border-[1.5px] bg-card px-3 py-2.5 min-h-[56px] tappable card-hover",
+                      c.id === conversationId
+                        ? "border-[var(--border-brand)] bg-brand-tint"
+                        : "border-border",
+                    )}
+                  >
+                    <span className="block text-sm font-medium truncate">
+                      {c.title}
+                    </span>
+                    <span className="block text-xs text-muted-foreground mt-0.5">
+                      {formatDateTime(c.updatedAt)}
+                    </span>
+                  </button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    aria-label={`Delete chat: ${c.title}`}
+                    onClick={() => setDeleteTarget(c)}
+                    className="h-auto w-11 shrink-0 rounded-xl text-muted-foreground hover:text-destructive"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </Button>
+                </div>
               ))
             )}
           </div>
         </SheetContent>
       </Sheet>
+
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setDeleteTarget(null);
+        }}
+        title="Delete this chat?"
+        description="The conversation is removed for good. Anything RISE did during it, like logged expenses or tasks, stays."
+        confirmLabel="Delete chat"
+        onConfirm={() => void confirmDeleteConversation()}
+      />
     </div>
   );
 }

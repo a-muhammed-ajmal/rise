@@ -13,6 +13,7 @@ import {
 import {
   loadContacts,
   loadGoalsData,
+  deleteConversation,
   loadConversationById,
   loadConversationList,
   loadKnowledgeData,
@@ -53,7 +54,7 @@ function mockClient(
         count: result.count ?? null,
       });
     const q: Record<string, unknown> = {};
-    for (const m of ["select", "eq", "neq", "is", "not", "lte", "gte", "or", "order", "limit", "range"]) {
+    for (const m of ["select", "delete", "eq", "neq", "is", "not", "lte", "gte", "or", "order", "limit", "range"]) {
       q[m] = (...args: unknown[]) => {
         entry.calls.push([m, args]);
         return q;
@@ -380,6 +381,20 @@ describe("loadConversationById", () => {
   it("returns null when missing and throws on error", async () => {
     expect(await loadConversationById(mockClient({}).client, "u1", "c1")).toBeNull();
     await expect(loadConversationById(mockClient({ ai_conversations: fail }).client, "u1", "c1")).rejects.toThrow("db down");
+  });
+});
+
+describe("deleteConversation", () => {
+  it("deletes only the caller's row", async () => {
+    const { client, callsOf } = mockClient({ ai_conversations: {} });
+    await deleteConversation(client, "u1", "c1");
+    expect(callsOf("ai_conversations")).toContainEqual(["delete", []]);
+    expect(callsOf("ai_conversations")).toContainEqual(["eq", ["id", "c1"]]);
+    expect(callsOf("ai_conversations")).toContainEqual(["eq", ["user_id", "u1"]]);
+  });
+
+  it("throws on error", async () => {
+    await expect(deleteConversation(mockClient({ ai_conversations: fail }).client, "u1", "c1")).rejects.toThrow("db down");
   });
 });
 

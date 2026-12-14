@@ -193,6 +193,20 @@ export async function loadConversationList(
   });
 }
 
+/** Permanently removes one saved conversation (scoped to the caller). */
+export async function deleteConversation(
+  supabase: Client,
+  userId: string,
+  id: string,
+): Promise<void> {
+  const { error } = await supabase
+    .from("ai_conversations")
+    .delete()
+    .eq("id", id)
+    .eq("user_id", userId);
+  if (error) throw new Error(error.message);
+}
+
 /** One saved conversation, or null when it does not exist or is not the user's. */
 export async function loadConversationById(
   supabase: Client,
