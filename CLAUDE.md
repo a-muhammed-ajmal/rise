@@ -12,12 +12,12 @@ RISE is a single-user personal AI operating system that consolidates task manage
 
 - **Zero Regressions:** Ensure all 8 core functional modules render and operate error-free across updates.
 - **Architectural Parity:** Extend or remediate capabilities matching localized component and hook implementation styles.
-- **Testing Standard:** Maintain ≥ 85% Vitest line coverage strictly inside `lib/**` paths (excluding `lib/types/`). Current: 1365 tests, 95.86% lines — target met. The largest remaining gaps are `use-tasks.ts` (46.91%) and `use-is-desktop.ts` (0%).
+- **Testing Standard:** Maintain ≥ 85% Vitest line coverage strictly inside `lib/**` paths (excluding `lib/types/`). Current: 1369 tests, 95.90% lines — target met. The largest remaining gaps are `use-tasks.ts` (46.91%) and `use-is-desktop.ts` (0%).
 - **Authorization Verification:** Enforce explicit confirmation dialog gates for destructive AI assistant operations—never bypass `APPROVAL_TOOLS`.
 
 ## Tech Stack & Core Constraints
 
-- **Core Architecture:** Next.js 16.3.5 (App Router) · TypeScript Strict · Tailwind CSS v4 · shadcn/ui (`@base-ui/react`) · Supabase (Postgres + pgvector + RLS) · Google Gemini 2.5 Flash via `@google/genai` (SSE streaming + function calling) · Vitest + Testing Library · Playwright · Vercel.
+- **Core Architecture:** Next.js 16.5.1 (App Router) · TypeScript Strict · Tailwind CSS v4 · shadcn/ui (`@base-ui/react`) · Supabase (Postgres + pgvector + RLS) · Google Gemini 2.5 Flash via `@google/genai` (SSE streaming + function calling) · Vitest + Testing Library · Playwright · Vercel.
 - **AI SDKs — Gemini only, and it must stay that way.** `@google/genai` drives
   the chat assistant, the daily digest, and audio transcription. **Do not swap
   any of them to another provider.** Cost is the binding constraint: this is a
@@ -328,7 +328,8 @@ lib/
     models.ts               GEMINI_MODEL — the one Gemini model id (chat, digest, transcription); env override
     mcp.ts                  MCP registry (read-only by default; optional reversible writes), auth guard, service-role ToolContext
     mcp-schema.ts           Gemini FunctionDeclaration → JSON Schema converter for MCP tools/list
-    upload-helpers.ts       File upload parsing and text/audio extraction for chat attachments
+    upload-helpers.ts       File upload parsing and text/audio extraction for chat attachments;
+                            .xlsx via read-excel-file (exceljs was dropped: its archiver/unzipper/glob tree failed npm audit)
     conversation-title.ts   conversationTitle() — history-list title from a saved chat's first user message
   data/
     snapshot.ts             ServerSnapshot { data, loadedAt } + takeSnapshot() / isFreshSnapshot() (15s)
@@ -377,6 +378,8 @@ lib/
   utils.ts                  cn() utility (twMerge + clsx) and general class utilities
 
 supabase/migrations/        27 append-only migrations (001–023 plus timestamped migrations; the latest creates the public `avatars` bucket)
+supabase/config.toml        Only `[db.migrations] enabled = false`: the GitHub integration must never run migrations,
+                            because they are applied by hand in the SQL editor (history never matches the files)
 supabase/functions/
   send-push/                Deno edge function — VAPID JWT push delivery (hourly cron)
   send-whatsapp/            Deno edge function — WhatsApp Cloud API reminders (hourly cron)

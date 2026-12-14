@@ -122,6 +122,16 @@ function escapeCsvCell(text: string): string {
   return text;
 }
 
+// Spreadsheet cells arrive typed. Dates become ISO (YYYY-MM-DD): this text is
+// read by the model, not shown in the UI, so the unambiguous form wins.
+function cellText(cell: unknown): string {
+  if (cell === null || cell === undefined) return "";
+  if (cell instanceof Date) {
+    return Number.isNaN(cell.getTime()) ? "" : cell.toISOString().slice(0, 10);
+  }
+  return String(cell);
+}
+
 // ─── Text extraction ───────────────────────────────────────────────────────
 
 export async function extractText(
@@ -153,20 +163,12 @@ export async function extractText(
       mime ===
       "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
     ) {
-      const { Workbook } = await import("exceljs");
-      const { Readable } = await import("stream");
-      const workbook = new Workbook();
-      await workbook.xlsx.read(Readable.from(buf));
-      const worksheet = workbook.worksheets[0];
-      if (!worksheet) return undefined;
-      const rows: string[] = [];
-      worksheet.eachRow({ includeEmpty: false }, (row) => {
-        const cells: string[] = [];
-        row.eachCell({ includeEmpty: true }, (cell) => {
-          cells.push(escapeCsvCell(cell.text));
-        });
-        rows.push(cells.join(","));
-      });
+      // read-excel-file: unzips with fflate, no archiver/unzipper/glob tree.
+      const { readSheet } = await import("read-excel-file/node");
+      const sheet = await readSheet(buf); // first sheet
+      const rows = sheet
+        .filter((row) => row.some((cell) => cellText(cell) !== ""))
+        .map((row) => row.map((cell) => escapeCsvCell(cellText(cell))).join(","));
       return rows.join("\n") || undefined;
     }
   } catch {

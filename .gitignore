@@ -55,3 +55,7 @@ supabase/.temp/
 # `git add -A` during /ship swept them in.
 .agents/
 .codex/
+
+# Playwright output
+/test-results/
+/playwright-report/

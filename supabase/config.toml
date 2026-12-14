@@ -1,0 +1,13 @@
+# Supabase GitHub integration settings.
+#
+# Migrations in this repo are applied by hand in the Supabase Dashboard SQL
+# editor (see CLAUDE.md), so the remote migration history never matches the
+# files in supabase/migrations/. With migrations enabled, the integration's
+# "Supabase Preview" check failed on every push ("Remote migration versions not
+# found in local migrations directory"), and once fixed it would have started
+# applying migrations to production on every push to main.
+#
+# Per Supabase's GitHub integration docs: "To stop branching from running
+# migrations, set db.migrations.enabled to false in your config file."
+[db.migrations]
+enabled = false

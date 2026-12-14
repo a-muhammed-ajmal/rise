@@ -14,10 +14,8 @@ const mockGenerateContent = vi.hoisted(() =>
   }),
 );
 
-const mockWorkbookRead = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
-const mockWorksheetEachRow = vi.hoisted(() => vi.fn());
-// Controls whether the mocked workbook exposes a worksheet or empty array
-const mockHasWorksheet = vi.hoisted(() => ({ value: true }));
+// First-sheet rows returned by the mocked read-excel-file reader.
+const mockReadSheet = vi.hoisted(() => vi.fn());
 
 // ── Mocks must be hoisted before imports of the module under test ──────────
 
@@ -37,21 +35,7 @@ vi.mock("mammoth", () => ({
   extractRawText: vi.fn().mockResolvedValue({ value: "Extracted Word text." }),
 }));
 
-// Use a named regular function (not arrow) as the constructor implementation
-// so Vitest correctly assigns properties to `this` when called with `new`.
-vi.mock("stream", () => ({
-  Readable: { from: vi.fn((buf: unknown) => buf) },
-}));
-
-vi.mock("exceljs", () => ({
-  Workbook: vi.fn(function WorkbookMock(this: Record<string, unknown>) {
-    this.xlsx = { read: mockWorkbookRead };
-    Object.defineProperty(this, "worksheets", {
-      get: () => (mockHasWorksheet.value ? [{ eachRow: mockWorksheetEachRow }] : []),
-      configurable: true,
-    });
-  }),
-}));
+vi.mock("read-excel-file/node", () => ({ readSheet: mockReadSheet }));
 
 import {
   MAX_UPLOAD_BYTES,
@@ -63,7 +47,6 @@ import {
 } from "../upload-helpers";
 import pdfParse from "pdf-parse";
 import * as mammoth from "mammoth";
-import { Workbook } from "exceljs";
 
 // ─── Storage path safety ──────────────────────────────────────────────────
 
@@ -252,50 +235,13 @@ describe("validateMimeAndSize", () => {
 // ─── extractText ──────────────────────────────────────────────────────────
 
 describe("extractText", () => {
-  // Targeted clears rather than vi.clearAllMocks() so the Workbook
-  // constructor implementation (set in vi.mock()) is preserved between tests.
   beforeEach(() => {
     vi.mocked(pdfParse).mockClear();
     vi.mocked(mammoth.extractRawText).mockClear();
-    vi.mocked(Workbook).mockClear();
-    mockWorkbookRead.mockClear().mockResolvedValue(undefined);
-    mockWorksheetEachRow.mockClear();
-    mockHasWorksheet.value = true;
-
-    // Default xlsx mock: two rows → "col1,col2\nval1,val2"
-    mockWorksheetEachRow.mockImplementation(
-      (
-        _opts: { includeEmpty: boolean },
-        cb: (
-          row: {
-            eachCell: (
-              opts: { includeEmpty: boolean },
-              cellCb: (cell: { text: string }) => void,
-            ) => void;
-          },
-          n: number,
-        ) => void,
-      ) => {
-        cb(
-          {
-            eachCell: (_o, cellCb) => {
-              cellCb({ text: "col1" });
-              cellCb({ text: "col2" });
-            },
-          },
-          1,
-        );
-        cb(
-          {
-            eachCell: (_o, cellCb) => {
-              cellCb({ text: "val1" });
-              cellCb({ text: "val2" });
-            },
-          },
-          2,
-        );
-      },
-    );
+    mockReadSheet.mockReset().mockResolvedValue([
+      ["col1", "col2"],
+      ["val1", "val2"],
+    ]);
   });
 
   it("calls pdf-parse for application/pdf and returns extracted text", async () => {
@@ -342,14 +288,38 @@ describe("extractText", () => {
     expect(result).toBe("a,b\n1,2");
   });
 
-  it("creates a Workbook, reads from a stream, and returns CSV for spreadsheetml.sheet", async () => {
+  it("reads the first sheet from the buffer and returns CSV for spreadsheetml.sheet", async () => {
     const buf = Buffer.from("fake xlsx");
     const mime =
       "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
     const result = await extractText(buf, mime);
-    expect(vi.mocked(Workbook)).toHaveBeenCalled();
-    expect(mockWorkbookRead).toHaveBeenCalled();
+    expect(mockReadSheet).toHaveBeenCalledWith(buf);
     expect(result).toBe("col1,col2\nval1,val2");
+  });
+
+  it("renders typed cells: numbers, booleans, ISO dates, blanks; escapes commas; skips empty rows", async () => {
+    mockReadSheet.mockResolvedValue([
+      ["Item", "Amount", "Paid", "Date", "Note"],
+      [null, null, null, null, null],
+      ["Lunch, team", 30.5, true, new Date("2026-12-01T00:00:00Z"), null],
+      ["Bad date", 1, false, new Date("invalid"), "x"],
+    ]);
+    const result = await extractText(
+      Buffer.from("x"),
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    );
+    expect(result).toBe(
+      'Item,Amount,Paid,Date,Note\n"Lunch, team",30.5,true,2026-12-01,\nBad date,1,false,,x',
+    );
+  });
+
+  it("returns undefined when the spreadsheet reader rejects", async () => {
+    mockReadSheet.mockRejectedValue(new Error("InvalidInputError"));
+    const result = await extractText(
+      Buffer.from("not a zip"),
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    );
+    expect(result).toBeUndefined();
   });
 
   it("returns undefined for image MIME (not a file category)", async () => {
@@ -363,8 +333,8 @@ describe("extractText", () => {
     expect(result).toBeUndefined();
   });
 
-  it("returns undefined when workbook has no worksheets", async () => {
-    mockHasWorksheet.value = false;
+  it("returns undefined when the first sheet is empty", async () => {
+    mockReadSheet.mockResolvedValue([]);
     const mime =
       "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
     const result = await extractText(Buffer.from("fake"), mime);
