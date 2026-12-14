@@ -12,7 +12,7 @@ RISE is a single-user personal AI operating system that consolidates task manage
 
 - **Zero Regressions:** Ensure all 8 core functional modules render and operate error-free across updates.
 - **Architectural Parity:** Extend or remediate capabilities matching localized component and hook implementation styles.
-- **Testing Standard:** Maintain ≥ 85% Vitest line coverage strictly inside `lib/**` paths (excluding `lib/types/`). Current: 1353 tests, 95.82% lines — target met. The largest remaining gaps are `use-tasks.ts` (46.91%) and `use-is-desktop.ts` (0%).
+- **Testing Standard:** Maintain ≥ 85% Vitest line coverage strictly inside `lib/**` paths (excluding `lib/types/`). Current: 1363 tests, 95.85% lines — target met. The largest remaining gaps are `use-tasks.ts` (46.91%) and `use-is-desktop.ts` (0%).
 - **Authorization Verification:** Enforce explicit confirmation dialog gates for destructive AI assistant operations—never bypass `APPROVAL_TOOLS`.
 
 ## Tech Stack & Core Constraints
@@ -298,6 +298,8 @@ app/
   auth/callback/            OAuth verification interchange and session validation routes
 
 components/
+  assistant/                Chat pieces: markdown-message.tsx (react-markdown + remark-gfm, raw HTML dropped),
+                            audio-recorder.tsx, attachment-chip.tsx
   brand/                    RiseLogo — the only place the three-leaf mark is rendered; inline SVG,
                             `plate` variant for dark surfaces. Never hardcode the mark elsewhere.
   ui/                       Core design architecture primitive assets (@base-ui/react)
@@ -327,6 +329,7 @@ lib/
     mcp.ts                  MCP registry (read-only by default; optional reversible writes), auth guard, service-role ToolContext
     mcp-schema.ts           Gemini FunctionDeclaration → JSON Schema converter for MCP tools/list
     upload-helpers.ts       File upload parsing and text/audio extraction for chat attachments
+    conversation-title.ts   conversationTitle() — history-list title from a saved chat's first user message
   data/
     snapshot.ts             ServerSnapshot { data, loadedAt } + takeSnapshot() / isFreshSnapshot() (15s)
     budgets.ts              saveBudgetChanges() — writes Budget settings; new budgets are monthly, removals are soft deletes

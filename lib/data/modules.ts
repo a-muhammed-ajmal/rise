@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { addDaysISO } from "@/lib/format";
+import { conversationTitle } from "@/lib/ai/conversation-title";
 import { STREAK_WINDOW_DAYS } from "@/lib/wellness/streak";
 import type {
   Contact,
@@ -166,6 +167,47 @@ export async function loadProfile(supabase: Client): Promise<ProfileData> {
 // ─── Assistant ────────────────────────────────────────────────────────────────
 
 export type ConversationData = { id: string; messages: Json } | null;
+
+export type ConversationSummary = {
+  id: string;
+  updatedAt: string;
+  title: string;
+};
+
+/** Past chats, newest first. Empty conversations are left out. */
+export async function loadConversationList(
+  supabase: Client,
+  userId: string,
+  limit = 30,
+): Promise<ConversationSummary[]> {
+  const { data, error } = await supabase
+    .from("ai_conversations")
+    .select("id, messages, updated_at")
+    .eq("user_id", userId)
+    .order("updated_at", { ascending: false })
+    .limit(limit);
+  if (error) throw new Error(error.message);
+  return (data ?? []).flatMap((row) => {
+    const title = conversationTitle(row.messages);
+    return title ? [{ id: row.id, updatedAt: row.updated_at, title }] : [];
+  });
+}
+
+/** One saved conversation, or null when it does not exist or is not the user's. */
+export async function loadConversationById(
+  supabase: Client,
+  userId: string,
+  id: string,
+): Promise<ConversationData> {
+  const { data, error } = await supabase
+    .from("ai_conversations")
+    .select("id, messages")
+    .eq("id", id)
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return data ?? null;
+}
 
 /** The most recently updated conversation, or null when there is none yet. */
 export async function loadLatestConversation(

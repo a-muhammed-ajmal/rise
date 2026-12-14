@@ -13,6 +13,8 @@ import {
 import {
   loadContacts,
   loadGoalsData,
+  loadConversationById,
+  loadConversationList,
   loadKnowledgeData,
   loadLatestConversation,
   loadProfile,
@@ -341,6 +343,43 @@ describe("loadLatestConversation", () => {
   it("returns null when there is none and throws on error", async () => {
     expect(await loadLatestConversation(mockClient({}).client, "u1")).toBeNull();
     await expect(loadLatestConversation(mockClient({ ai_conversations: fail }).client, "u1")).rejects.toThrow("db down");
+  });
+});
+
+describe("loadConversationList", () => {
+  it("lists newest first with a title from the first user message, skipping empty chats", async () => {
+    const { client, callsOf } = mockClient({
+      ai_conversations: {
+        data: [
+          { id: "c1", updated_at: "2026-12-14T08:00:00Z", messages: [{ role: "user", content: "Plan my week" }] },
+          { id: "c2", updated_at: "2026-12-13T08:00:00Z", messages: [] },
+        ],
+      },
+    });
+    expect(await loadConversationList(client, "u1")).toEqual([
+      { id: "c1", updatedAt: "2026-12-14T08:00:00Z", title: "Plan my week" },
+    ]);
+    expect(callsOf("ai_conversations")).toContainEqual(["eq", ["user_id", "u1"]]);
+    expect(callsOf("ai_conversations")).toContainEqual(["order", ["updated_at", { ascending: false }]]);
+  });
+
+  it("returns an empty list with no rows and throws on error", async () => {
+    expect(await loadConversationList(mockClient({}).client, "u1")).toEqual([]);
+    await expect(loadConversationList(mockClient({ ai_conversations: fail }).client, "u1")).rejects.toThrow("db down");
+  });
+});
+
+describe("loadConversationById", () => {
+  it("scopes the lookup to the user", async () => {
+    const { client, callsOf } = mockClient({ ai_conversations: { data: { id: "c1", messages: [] } } });
+    expect(await loadConversationById(client, "u1", "c1")).toEqual({ id: "c1", messages: [] });
+    expect(callsOf("ai_conversations")).toContainEqual(["eq", ["id", "c1"]]);
+    expect(callsOf("ai_conversations")).toContainEqual(["eq", ["user_id", "u1"]]);
+  });
+
+  it("returns null when missing and throws on error", async () => {
+    expect(await loadConversationById(mockClient({}).client, "u1", "c1")).toBeNull();
+    await expect(loadConversationById(mockClient({ ai_conversations: fail }).client, "u1", "c1")).rejects.toThrow("db down");
   });
 });
 

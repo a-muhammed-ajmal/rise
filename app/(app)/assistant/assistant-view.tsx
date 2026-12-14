@@ -27,14 +27,33 @@ import {
   SquarePen,
   Sparkles,
   Square,
+  Copy,
+  Check,
+  RotateCcw,
+  History,
   Target,
   ListChecks,
   Wallet,
   type LucideIcon,
 } from "lucide-react";
 import { RiseLogo } from "@/components/brand/rise-logo";
+import { MarkdownMessage } from "@/components/assistant/markdown-message";
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetDescription,
+} from "@/components/ui/sheet";
+import { formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { loadLatestConversation, type ConversationData } from "@/lib/data/modules";
+import {
+  loadLatestConversation,
+  loadConversationList,
+  loadConversationById,
+  type ConversationData,
+  type ConversationSummary,
+} from "@/lib/data/modules";
 import { isFreshSnapshot, type ServerSnapshot } from "@/lib/data/snapshot";
 
 // ─── Types ─────────────────────────────────────────────────────────────────
@@ -469,6 +488,10 @@ function AssistantContent({ initial }: { initial: ServerSnapshot<ConversationDat
   // Aborts the in-flight chat request when the user taps Stop.
   const abortRef = useRef<AbortController | null>(null);
   const [streaming, setStreaming] = useState(false);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [history, setHistory] = useState<ConversationSummary[]>([]);
+  const [historyListLoading, setHistoryListLoading] = useState(false);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -668,9 +691,15 @@ function AssistantContent({ initial }: { initial: ServerSnapshot<ConversationDat
 
   // ── Send message ───────────────────────────────────────────────────────────
 
-  async function sendMessage(userText: string) {
-    const readyAttachments = pendingAttachments
-      .flatMap((attachment) =>
+  // `opts` is used by Retry: it resends an earlier user message on top of the
+  // conversation as it was before that message, leaving the composer untouched.
+  async function sendMessage(
+    userText: string,
+    opts?: { base: Message[]; attachments?: ChatAttachment[] },
+  ) {
+    const readyAttachments =
+      opts?.attachments ??
+      pendingAttachments.flatMap((attachment) =>
         attachment.status === "done" && attachment.result
           ? [attachment.result]
           : [],
@@ -679,8 +708,10 @@ function AssistantContent({ initial }: { initial: ServerSnapshot<ConversationDat
     const hasContent = userText.trim() || readyAttachments.length > 0;
     if (!hasContent || loading) return;
 
-    setInput("");
-    setPendingAttachments([]);
+    if (!opts) {
+      setInput("");
+      setPendingAttachments([]);
+    }
     setLoading(true);
     setStreaming(true);
     const controller = new AbortController();
@@ -692,7 +723,7 @@ function AssistantContent({ initial }: { initial: ServerSnapshot<ConversationDat
       content: userText,
       attachments: readyAttachments.length ? readyAttachments : undefined,
     };
-    const newMessages = [...messages, userMsg];
+    const newMessages = [...(opts?.base ?? messages), userMsg];
     setMessages(newMessages);
 
     // Send only last N messages to keep payload bounded
@@ -847,6 +878,78 @@ function AssistantContent({ initial }: { initial: ServerSnapshot<ConversationDat
     });
   }
 
+  async function copyMessage(id: string, text: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedId(id);
+      setTimeout(() => setCopiedId((current) => (current === id ? null : current)), 1800);
+    } catch {
+      toast.error("Couldn't copy. Select the text and copy it manually.");
+    }
+  }
+
+  // Re-asks the last question and replaces the last answer.
+  function retryLast() {
+    if (loading) return;
+    let lastUser = -1;
+    for (let i = messages.length - 1; i >= 0; i--) {
+      if (messages[i].role === "user") {
+        lastUser = i;
+        break;
+      }
+    }
+    if (lastUser < 0) return;
+    const question = messages[lastUser];
+    void sendMessage(question.content, {
+      base: messages.slice(0, lastUser),
+      attachments: question.attachments ?? [],
+    });
+  }
+
+  async function openHistory() {
+    setHistoryOpen(true);
+    setHistoryListLoading(true);
+    try {
+      const userId = await currentUserId();
+      if (!userId) return;
+      setHistory(await loadConversationList(supabase, userId));
+    } catch (error) {
+      console.error("[assistant] history load failed:", error);
+      toast.error("Couldn't load your previous chats.");
+    } finally {
+      setHistoryListLoading(false);
+    }
+  }
+
+  async function openConversation(id: string) {
+    if (id === conversationId) {
+      setHistoryOpen(false);
+      return;
+    }
+    try {
+      const userId = await currentUserId();
+      if (!userId) return;
+      const conversation = await loadConversationById(supabase, userId, id);
+      if (!conversation) {
+        toast.error("That chat is no longer available.");
+        return;
+      }
+      if (saveTimerRef.current) {
+        clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+      }
+      abortRef.current?.abort();
+      setConversationId(conversation.id);
+      setMessages(storedMessages(conversation));
+      setPendingApprovals([]);
+      setPendingAttachments([]);
+      setHistoryOpen(false);
+    } catch (error) {
+      console.error("[assistant] conversation open failed:", error);
+      toast.error("Couldn't open that chat.");
+    }
+  }
+
   function stopGenerating() {
     abortRef.current?.abort();
   }
@@ -960,7 +1063,35 @@ function AssistantContent({ initial }: { initial: ServerSnapshot<ConversationDat
     pendingAttachments.some((a) => a.status === "done");
 
   return (
-    <div className="flex flex-col h-[calc(100vh-4rem)] md:h-[calc(100vh-4rem)] max-w-2xl mx-auto">
+    <div className="module-tone tone-brand flex flex-col h-[calc(100vh-4rem)] md:h-[calc(100vh-4rem)] max-w-3xl mx-auto">
+      {/* Page heading — same pattern as every other module */}
+      <div className="flex items-center justify-between gap-2 px-3 md:px-5 pt-3 pb-1 slide-up stagger-1">
+        <h1 className="text-h1 font-heading tracking-tight flex items-center gap-2">
+          <div className="w-7 h-7 rounded-lg bg-brand-accent-tint flex items-center justify-center">
+            <Sparkles className="w-4 h-4 text-brand-text" />
+          </div>
+          AI Assistant
+        </h1>
+        <div className="flex gap-2">
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => void openHistory()}
+            className="gap-1.5"
+          >
+            <History className="w-4 h-4" /> History
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => void startNewChat()}
+            className="gap-1.5"
+          >
+            <SquarePen className="w-4 h-4" /> New chat
+          </Button>
+        </div>
+      </div>
+
       {/* Messages */}
       <ScrollArea className="flex-1 p-4">
         {historyLoading ? (
@@ -1007,19 +1138,7 @@ function AssistantContent({ initial }: { initial: ServerSnapshot<ConversationDat
           </div>
         ) : (
           <div className="space-y-5 pb-4">
-            {/* New Chat button — shown inline above messages when history exists */}
-            <div className="flex justify-end pt-1">
-              <button
-                type="button"
-                onClick={() => void startNewChat()}
-                className="flex items-center gap-1.5 text-xs font-medium text-brand-text bg-brand-tint hover:bg-muted transition-colors px-3 py-1.5 min-h-[32px] rounded-full"
-              >
-                <SquarePen className="w-3.5 h-3.5" />
-                New chat
-              </button>
-            </div>
-
-            {messages.map((msg) => (
+            {messages.map((msg, idx) => (
               <div
                 key={msg.id}
                 className={cn(
@@ -1038,16 +1157,30 @@ function AssistantContent({ initial }: { initial: ServerSnapshot<ConversationDat
                     msg.role === "user" ? "items-end" : "items-start",
                   )}
                 >
-                  {msg.content && (
-                    <div
-                      className={cn(
-                        "rounded-2xl px-4 py-2.5 text-[15px] leading-relaxed whitespace-pre-wrap break-words",
-                        msg.role === "user"
-                          ? "bg-primary text-primary-foreground rounded-br-md"
-                          : "bg-card border-[1.5px] border-border shadow-card text-foreground rounded-tl-md",
-                      )}
-                    >
+                  {msg.content && msg.role === "user" && (
+                    <div className="rounded-2xl rounded-br-md bg-primary text-primary-foreground px-4 py-2.5 text-[15px] leading-relaxed whitespace-pre-wrap break-words">
                       {msg.content}
+                    </div>
+                  )}
+                  {msg.content && msg.role === "assistant" && (
+                    <div
+                      className="relative overflow-hidden rounded-2xl rounded-tl-md border-[1.5px] border-border bg-card text-foreground px-4 py-3 max-w-full"
+                      style={{
+                        backgroundImage:
+                          "linear-gradient(180deg, var(--tone-tint) 0, transparent 64px)",
+                        boxShadow:
+                          "0 1px 2px rgba(26,26,46,0.04), 0 10px 28px -16px color-mix(in srgb, var(--tone) 40%, transparent)",
+                      }}
+                    >
+                      <span
+                        aria-hidden
+                        className="absolute inset-x-0 top-0 h-[3px]"
+                        style={{
+                          background:
+                            "linear-gradient(90deg, var(--tone), color-mix(in srgb, var(--tone) 25%, transparent))",
+                        }}
+                      />
+                      <MarkdownMessage content={msg.content} />
                     </div>
                   )}
                   {/* Attachments in message bubbles */}
@@ -1074,6 +1207,38 @@ function AssistantContent({ initial }: { initial: ServerSnapshot<ConversationDat
                       ))}
                     </div>
                   )}
+                  {msg.role === "assistant" &&
+                    msg.content &&
+                    !(loading && idx === messages.length - 1) && (
+                      <div className="flex items-center gap-1 -mt-1">
+                        <button
+                          type="button"
+                          onClick={() => void copyMessage(msg.id, msg.content)}
+                          className="flex items-center gap-1.5 rounded-full px-2.5 min-h-[32px] text-xs text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+                          aria-label="Copy answer"
+                        >
+                          {copiedId === msg.id ? (
+                            <Check className="w-3.5 h-3.5" />
+                          ) : (
+                            <Copy className="w-3.5 h-3.5" />
+                          )}
+                          {copiedId === msg.id ? "Copied" : "Copy"}
+                        </button>
+                        {/* Retry is hidden after an action ran, so it can't repeat it. */}
+                        {idx === messages.length - 1 &&
+                          !(msg.toolResults && msg.toolResults.length > 0) && (
+                            <button
+                              type="button"
+                              onClick={retryLast}
+                              className="flex items-center gap-1.5 rounded-full px-2.5 min-h-[32px] text-xs text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+                              aria-label="Retry answer"
+                            >
+                              <RotateCcw className="w-3.5 h-3.5" />
+                              Retry
+                            </button>
+                          )}
+                      </div>
+                    )}
                 </div>
               </div>
             ))}
@@ -1295,6 +1460,48 @@ function AssistantContent({ initial }: { initial: ServerSnapshot<ConversationDat
           Press Enter to send · Shift+Enter for new line
         </p>
       </div>
+
+      {/* Previous chats */}
+      <Sheet open={historyOpen} onOpenChange={setHistoryOpen}>
+        <SheetContent side="right" className="overflow-hidden">
+          <SheetHeader>
+            <SheetTitle>Previous chats</SheetTitle>
+            <SheetDescription>Pick one to continue it.</SheetDescription>
+          </SheetHeader>
+          <div className="flex-1 overflow-y-auto px-3 pb-4 space-y-2">
+            {historyListLoading ? (
+              <div className="flex justify-center py-10">
+                <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />
+              </div>
+            ) : history.length === 0 ? (
+              <p className="text-sm text-muted-foreground text-center py-10">
+                No saved chats yet.
+              </p>
+            ) : (
+              history.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => void openConversation(c.id)}
+                  className={cn(
+                    "w-full text-left rounded-xl border-[1.5px] bg-card px-3 py-2.5 min-h-[56px] tappable card-hover",
+                    c.id === conversationId
+                      ? "border-[var(--border-brand)] bg-brand-tint"
+                      : "border-border",
+                  )}
+                >
+                  <span className="block text-sm font-medium truncate">
+                    {c.title}
+                  </span>
+                  <span className="block text-xs text-muted-foreground mt-0.5">
+                    {formatDateTime(c.updatedAt)}
+                  </span>
+                </button>
+              ))
+            )}
+          </div>
+        </SheetContent>
+      </Sheet>
     </div>
   );
 }
