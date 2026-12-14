@@ -6,6 +6,7 @@ import {
   MAX_UPLOAD_BYTES,
   isSafeSessionId,
   validateMimeAndSize,
+  resolveUploadMime,
   extractText,
   transcribeAudio,
 } from "@/lib/ai/upload-helpers";
@@ -62,10 +63,9 @@ export async function POST(request: Request): Promise<Response> {
 
   // ── Server-side MIME detection (from file content, not extension) ───────
   const detected = await fileTypeFromBuffer(buf);
-  // Fall back to the browser-reported type for plain-text files (CSV)
-  // which have no magic bytes. Treat text/* MIME reports as-is when
-  // file-type returns undefined.
-  const mime = detected?.mime ?? (file.type.startsWith("text/") ? file.type : null);
+  // Voice recordings sniff as video/webm; plain-text files (CSV) have no magic
+  // bytes at all. resolveUploadMime handles both.
+  const mime = resolveUploadMime(detected?.mime, file.type);
   if (!mime) {
     return new Response(
       "Cannot determine file type. Only images, documents, and audio files are accepted.",
@@ -114,9 +114,12 @@ export async function POST(request: Request): Promise<Response> {
       transcript = await transcribeAudio(buf, mime);
       if (!transcript.trim()) {
         await removeQuietly(supabase, storagePath);
-        return new Response("Could not transcribe this audio. Please try again.", {
-          status: 422,
-        });
+        return new Response(
+          "Could not transcribe this audio. Please try again.",
+          {
+            status: 422,
+          },
+        );
       }
     }
   } catch (err) {

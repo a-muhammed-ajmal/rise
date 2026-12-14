@@ -1,6 +1,9 @@
 import { GoogleGenAI } from "@google/genai";
 import { GEMINI_MODEL } from "@/lib/ai/models";
-import type { ChatAttachment, ChatAttachmentCategory } from "@/lib/types/database";
+import type {
+  ChatAttachment,
+  ChatAttachmentCategory,
+} from "@/lib/types/database";
 
 // ─── MIME allowlists ───────────────────────────────────────────────────────
 
@@ -32,9 +35,9 @@ const AUDIO_MIMES = new Set([
 ]);
 
 const SIZE_LIMITS: Record<ChatAttachmentCategory, number> = {
-  image: 10 * 1024 * 1024,  // 10 MB
-  file:  20 * 1024 * 1024,  // 20 MB
-  audio: 50 * 1024 * 1024,  // 50 MB
+  image: 10 * 1024 * 1024, // 10 MB
+  file: 20 * 1024 * 1024, // 20 MB
+  audio: 50 * 1024 * 1024, // 50 MB
 };
 
 // Largest ceiling across every category — used as a cheap pre-read guard before
@@ -47,6 +50,32 @@ export const MAX_UPLOAD_BYTES = Math.max(...Object.values(SIZE_LIMITS));
 // path segment — no separators, no traversal.
 export function isSafeSessionId(sessionId: string): boolean {
   return /^[A-Za-z0-9_-]{1,64}$/.test(sessionId);
+}
+
+// ─── MIME resolution ───────────────────────────────────────────────────────
+
+// Magic bytes cannot tell an audio-only WebM/Ogg/MP4 container from a video
+// one, so `file-type` reports a voice recording as "video/webm". The browser
+// knows it recorded audio, so when it says `audio/*` we trust that for these
+// containers only. Anything else still goes by the sniffed bytes.
+const VIDEO_TO_AUDIO_CONTAINER: Record<string, string> = {
+  "video/webm": "audio/webm",
+  "video/ogg": "audio/ogg",
+  "video/mp4": "audio/mp4",
+};
+
+export function resolveUploadMime(
+  detected: string | undefined,
+  reported: string,
+): string | null {
+  const reportedBase = reported.split(";")[0].trim().toLowerCase();
+  if (detected) {
+    const audioAlias = VIDEO_TO_AUDIO_CONTAINER[detected];
+    if (audioAlias && reportedBase.startsWith("audio/")) return audioAlias;
+    return detected;
+  }
+  // No magic bytes (plain-text CSV): accept the browser's text/* report.
+  return reportedBase.startsWith("text/") ? reportedBase : null;
 }
 
 // ─── MIME validation ───────────────────────────────────────────────────────
@@ -108,7 +137,8 @@ export async function extractText(
 
     if (
       mime === "application/msword" ||
-      mime === "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+      mime ===
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
     ) {
       const mammoth = await import("mammoth");
       const result = await mammoth.extractRawText({ buffer: buf });
@@ -120,7 +150,8 @@ export async function extractText(
     }
 
     if (
-      mime === "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+      mime ===
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
     ) {
       const { Workbook } = await import("exceljs");
       const { Readable } = await import("stream");

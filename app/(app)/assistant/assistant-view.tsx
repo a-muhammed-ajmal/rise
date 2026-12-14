@@ -25,6 +25,11 @@ import {
   FileText,
   Music,
   SquarePen,
+  Sparkles,
+  Target,
+  ListChecks,
+  Wallet,
+  type LucideIcon,
 } from "lucide-react";
 import { RiseLogo } from "@/components/brand/rise-logo";
 import { cn } from "@/lib/utils";
@@ -899,11 +904,37 @@ function AssistantContent({ initial }: { initial: ServerSnapshot<ConversationDat
     }
   }
 
-  const QUICK_PROMPTS = [
-    "What should I focus on today?",
-    "Show my daily briefing",
-    "How are my goals progressing?",
-    "Log AED 30 expense for lunch",
+  // Each prompt borrows its module's identity colour (tasks, goals, finance).
+  const QUICK_PROMPTS: {
+    text: string;
+    icon: LucideIcon;
+    color: string;
+    tint: string;
+  }[] = [
+    {
+      text: "What should I focus on today?",
+      icon: ListChecks,
+      color: "var(--mod-tasks)",
+      tint: "var(--mod-tasks-tint)",
+    },
+    {
+      text: "Show my daily briefing",
+      icon: Sparkles,
+      color: "var(--brand-text)",
+      tint: "var(--brand-accent-tint)",
+    },
+    {
+      text: "How are my goals progressing?",
+      icon: Target,
+      color: "var(--mod-goals)",
+      tint: "var(--mod-goals-tint)",
+    },
+    {
+      text: "Log AED 30 expense for lunch",
+      icon: Wallet,
+      color: "var(--mod-finance)",
+      tint: "var(--mod-finance-tint)",
+    },
   ];
 
   const isUploading = pendingAttachments.some((a) => a.status === "uploading");
@@ -920,38 +951,51 @@ function AssistantContent({ initial }: { initial: ServerSnapshot<ConversationDat
             <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />
           </div>
         ) : messages.length === 0 ? (
-          <div className="flex flex-col items-center justify-center h-full space-y-4 py-12 slide-up">
-            <RiseLogo
-              plate
-              className="w-16 h-16 rounded-2xl shadow-md logo-float"
-            />
-            <div className="text-center space-y-1">
-              <h2 className="font-semibold text-lg">RISE AI Assistant</h2>
+          <div className="flex flex-col items-center justify-center min-h-full gap-6 py-8 slide-up">
+            <div className="relative">
+              <span
+                aria-hidden
+                className="absolute -inset-4 rounded-full blur-2xl opacity-60"
+                style={{ background: "var(--brand-accent-tint)" }}
+              />
+              <RiseLogo
+                plate
+                className="relative w-16 h-16 rounded-2xl shadow-md logo-float"
+              />
+            </div>
+            <div className="text-center space-y-1.5 px-2">
+              <h2 className="font-semibold text-xl">How can I help?</h2>
               <p className="text-sm text-muted-foreground">
-                Ask me anything. I can read and act on all your data.
+                I can read and act on all your RISE data.
               </p>
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-2 w-full max-w-md">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 w-full max-w-md">
               {QUICK_PROMPTS.map((p) => (
                 <button
-                  key={p}
+                  key={p.text}
                   type="button"
-                  onClick={() => void sendMessage(p)}
-                  className="bg-card border-[1.5px] border-border shadow-card card-hover tappable text-left text-sm px-3 py-2.5 rounded-xl"
+                  onClick={() => void sendMessage(p.text)}
+                  className="bg-card border-[1.5px] border-border shadow-card card-hover tappable flex items-center gap-3 text-left text-sm px-3 py-3 rounded-2xl min-h-[56px]"
                 >
-                  {p}
+                  <span
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
+                    style={{ background: p.tint, color: p.color }}
+                  >
+                    <p.icon className="h-4 w-4" aria-hidden />
+                  </span>
+                  <span className="flex-1 leading-snug">{p.text}</span>
                 </button>
               ))}
             </div>
           </div>
         ) : (
-          <div className="space-y-4 pb-4">
+          <div className="space-y-5 pb-4">
             {/* New Chat button — shown inline above messages when history exists */}
             <div className="flex justify-end pt-1">
               <button
                 type="button"
                 onClick={() => void startNewChat()}
-                className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors px-2 py-1 rounded-lg hover:bg-muted"
+                className="flex items-center gap-1.5 text-xs font-medium text-brand-text bg-brand-tint hover:bg-muted transition-colors px-3 py-1.5 min-h-[32px] rounded-full"
               >
                 <SquarePen className="w-3.5 h-3.5" />
                 New chat
@@ -966,27 +1010,24 @@ function AssistantContent({ initial }: { initial: ServerSnapshot<ConversationDat
                   msg.role === "user" ? "justify-end" : "justify-start",
                 )}
               >
+                {msg.role === "assistant" && (
+                  <span className="mr-2 mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-accent-tint border border-border">
+                    <RiseLogo className="w-4 h-4" />
+                  </span>
+                )}
                 <div
                   className={cn(
-                    "max-w-[85%] space-y-2",
+                    "min-w-0 max-w-[85%] space-y-2 flex flex-col",
                     msg.role === "user" ? "items-end" : "items-start",
                   )}
                 >
-                  {msg.role === "assistant" && (
-                    <div className="flex items-center gap-1.5 mb-1">
-                      <RiseLogo className="w-4 h-4" />
-                      <span className="text-xs font-medium text-brand-text">
-                        RISE
-                      </span>
-                    </div>
-                  )}
                   {msg.content && (
                     <div
                       className={cn(
-                        "rounded-2xl px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap",
+                        "rounded-2xl px-4 py-2.5 text-[15px] leading-relaxed whitespace-pre-wrap break-words",
                         msg.role === "user"
-                          ? "bg-primary text-primary-foreground rounded-br-sm"
-                          : "bg-card border-[1.5px] border-border shadow-card text-foreground rounded-bl-sm",
+                          ? "bg-primary text-primary-foreground rounded-br-md"
+                          : "bg-card border-[1.5px] border-border shadow-card text-foreground rounded-tl-md",
                       )}
                     >
                       {msg.content}
@@ -997,12 +1038,12 @@ function AssistantContent({ initial }: { initial: ServerSnapshot<ConversationDat
                     <MessageAttachments attachments={msg.attachments} />
                   )}
                   {msg.toolResults && msg.toolResults.length > 0 && (
-                    <div className="space-y-1">
+                    <div className="space-y-1.5">
                       {msg.toolResults.map((r, i) => (
                         <div
                           key={i}
                           className={cn(
-                            "flex items-center gap-2 text-xs px-3 py-1.5 rounded-lg",
+                            "flex items-center gap-2 text-xs font-medium px-3 py-2 rounded-xl",
                             r.success ? "tool-result-success" : "tool-result-failed",
                           )}
                         >
@@ -1025,10 +1066,23 @@ function AssistantContent({ initial }: { initial: ServerSnapshot<ConversationDat
                   m.role === "assistant" &&
                   messages.indexOf(m) === messages.length - 1,
               ) && (
-                <div className="flex items-center gap-2 text-muted-foreground">
-                  <RiseLogo className="w-4 h-4" />
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  <span className="text-xs">Thinking…</span>
+                <div className="flex items-center gap-2">
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-accent-tint border border-border">
+                    <RiseLogo className="w-4 h-4" />
+                  </span>
+                  <span
+                    className="flex items-center gap-1 rounded-2xl rounded-tl-md bg-card border-[1.5px] border-border px-4 py-3"
+                    role="status"
+                    aria-label="RISE is thinking"
+                  >
+                    {[0, 1, 2].map((i) => (
+                      <span
+                        key={i}
+                        className="h-1.5 w-1.5 rounded-full bg-brand animate-bounce"
+                        style={{ animationDelay: `${i * 150}ms` }}
+                      />
+                    ))}
+                  </span>
                 </div>
               )}
             <div ref={bottomRef} />
@@ -1086,7 +1140,7 @@ function AssistantContent({ initial }: { initial: ServerSnapshot<ConversationDat
       {/* Input area */}
       <div
         className={cn(
-          "p-4 border-t border-border transition-all",
+          "px-3 pt-2 pb-3 md:p-4 border-t border-border transition-all",
           loading ? "ai-input-active" : "bg-background",
         )}
       >
@@ -1127,8 +1181,8 @@ function AssistantContent({ initial }: { initial: ServerSnapshot<ConversationDat
           </div>
         )}
 
-        {/* Input row */}
-        <div className="flex gap-2 items-end">
+        {/* Input row — one rounded composer: tools left, send right */}
+        <div className="flex items-end gap-1 rounded-3xl bg-card border-[1.5px] border-border shadow-card p-1.5 focus-within:border-[var(--border-brand)] transition-colors">
           {/* Hidden file input */}
           <input
             ref={fileInputRef}
@@ -1153,9 +1207,9 @@ function AssistantContent({ initial }: { initial: ServerSnapshot<ConversationDat
             aria-label="Attach file"
             disabled={loading}
             onClick={() => fileInputRef.current?.click()}
-            className="shrink-0 h-11 w-11 text-muted-foreground hover:text-foreground"
+            className="shrink-0 h-11 w-11 rounded-full text-muted-foreground hover:text-foreground"
           >
-            <Paperclip className="w-4 h-4" />
+            <Paperclip className="w-5 h-5" />
           </Button>
 
           {/* Mic button */}
@@ -1167,13 +1221,13 @@ function AssistantContent({ initial }: { initial: ServerSnapshot<ConversationDat
             disabled={loading}
             onClick={() => setShowAudioRecorder((v) => !v)}
             className={cn(
-              "shrink-0 h-11 w-11",
+              "shrink-0 h-11 w-11 rounded-full",
               showAudioRecorder
-                ? "text-destructive hover:text-destructive"
+                ? "bg-destructive/10 text-destructive hover:text-destructive"
                 : "text-muted-foreground hover:text-foreground",
             )}
           >
-            <Mic className="w-4 h-4" />
+            <Mic className="w-5 h-5" />
           </Button>
 
           {/* Textarea */}
@@ -1189,7 +1243,7 @@ function AssistantContent({ initial }: { initial: ServerSnapshot<ConversationDat
               }
             }}
             rows={1}
-            className="resize-none min-h-[44px] max-h-[120px]"
+            className="flex-1 min-w-0 resize-none min-h-[44px] max-h-[120px] border-0 bg-transparent shadow-none focus-visible:ring-0 focus-visible:border-0 px-2"
             style={{ height: "auto" }}
           />
 
@@ -1198,7 +1252,8 @@ function AssistantContent({ initial }: { initial: ServerSnapshot<ConversationDat
             onClick={() => void sendMessage(input)}
             disabled={loading || !hasReadyContent || isUploading}
             size="icon"
-            className="shrink-0 h-11 w-11"
+            aria-label="Send message"
+            className="shrink-0 h-11 w-11 rounded-full"
           >
             {loading ? (
               <Loader2 className="w-4 h-4 animate-spin" />
@@ -1207,7 +1262,7 @@ function AssistantContent({ initial }: { initial: ServerSnapshot<ConversationDat
             )}
           </Button>
         </div>
-        <p className="text-xs text-muted-foreground text-center mt-2">
+        <p className="hidden md:block text-xs text-muted-foreground text-center mt-2">
           Press Enter to send · Shift+Enter for new line
         </p>
       </div>

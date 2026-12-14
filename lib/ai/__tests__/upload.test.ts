@@ -57,6 +57,7 @@ import {
   MAX_UPLOAD_BYTES,
   isSafeSessionId,
   validateMimeAndSize,
+  resolveUploadMime,
   extractText,
   transcribeAudio,
 } from "../upload-helpers";
@@ -99,6 +100,36 @@ describe("MAX_UPLOAD_BYTES", () => {
 });
 
 // ─── validateMimeAndSize ──────────────────────────────────────────────────
+
+describe("resolveUploadMime", () => {
+  it("maps a sniffed video/webm to audio/webm when the browser reported audio", () => {
+    expect(resolveUploadMime("video/webm", "audio/webm;codecs=opus")).toBe("audio/webm");
+    expect(resolveUploadMime("video/webm", "audio/webm")).toBe("audio/webm");
+  });
+
+  it("maps ogg and mp4 containers the same way", () => {
+    expect(resolveUploadMime("video/ogg", "audio/ogg")).toBe("audio/ogg");
+    expect(resolveUploadMime("video/mp4", "audio/mp4")).toBe("audio/mp4");
+  });
+
+  it("keeps video/webm when the browser did not report audio", () => {
+    expect(resolveUploadMime("video/webm", "video/webm")).toBe("video/webm");
+    expect(resolveUploadMime("video/webm", "")).toBe("video/webm");
+  });
+
+  it("never lets a reported audio type override a non-container sniff", () => {
+    expect(resolveUploadMime("application/x-msdownload", "audio/webm")).toBe(
+      "application/x-msdownload",
+    );
+  });
+
+  it("falls back to a text/* report only when nothing was sniffed", () => {
+    expect(resolveUploadMime(undefined, "text/csv")).toBe("text/csv");
+    expect(resolveUploadMime(undefined, "text/csv; charset=utf-8")).toBe("text/csv");
+    expect(resolveUploadMime(undefined, "application/octet-stream")).toBeNull();
+    expect(resolveUploadMime(undefined, "audio/webm")).toBeNull();
+  });
+});
 
 describe("validateMimeAndSize", () => {
   describe("allowed types", () => {

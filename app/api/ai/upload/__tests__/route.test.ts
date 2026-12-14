@@ -146,6 +146,28 @@ describe("POST /api/ai/upload", () => {
       expect(upload).not.toHaveBeenCalled();
     });
 
+    it("accepts a voice recording that sniffs as video/webm", async () => {
+      const { upload } = setupSupabase();
+      mockFileTypeFromBuffer.mockResolvedValue({ mime: "video/webm" });
+      mockTranscribeAudio.mockResolvedValue("hello");
+      const res = await POST(
+        formRequest(makeFile("recording-1.webm", "audio/webm;codecs=opus"), "s1"),
+      );
+      expect(res.status).toBe(200);
+      expect(upload.mock.calls[0][2]).toMatchObject({ contentType: "audio/webm" });
+      expect(mockTranscribeAudio).toHaveBeenCalledWith(expect.anything(), "audio/webm");
+      const body = await res.json();
+      expect(body).toMatchObject({ category: "audio", mime_type: "audio/webm" });
+    });
+
+    it("still rejects real video that sniffs as video/webm", async () => {
+      const { upload } = setupSupabase();
+      mockFileTypeFromBuffer.mockResolvedValue({ mime: "video/webm" });
+      const res = await POST(formRequest(makeFile("clip.webm", "video/webm"), "s1"));
+      expect(res.status).toBe(415);
+      expect(upload).not.toHaveBeenCalled();
+    });
+
     it("rejects a file whose type cannot be determined", async () => {
       const { upload } = setupSupabase();
       mockFileTypeFromBuffer.mockResolvedValue(undefined);
