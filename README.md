@@ -127,7 +127,7 @@ Not scheduled through `pg_cron`: set the cadence under
 | Auth | Google OAuth via Supabase; single-user gate via `ALLOWED_USER_EMAIL` |
 | PWA | Service worker (`sw.js`) + Web Push via Supabase Edge Function (Deno, SubtleCrypto VAPID) |
 | Charts | Recharts |
-| Testing | Vitest 4 + Testing Library (1472 tests, 96.17% line coverage) + Playwright |
+| Testing | Vitest 4 + Testing Library (1497 tests, 96.27% line coverage) + Playwright |
 | Hosting | Vercel (Fluid Compute) |
 
 ---
@@ -520,9 +520,9 @@ curl -s https://<your-app>/api/mcp \
 
 | Metric | Value |
 | --- | --- |
-| Test count | 1472 passing across 74 test files |
-| Line coverage | 96.17% on `lib/**` |
+| Test count | 1497 passing across 75 test files |
+| Line coverage | 96.27% on `lib/**` |
 | DB tables | 32 (RLS enabled on all) |
 | AI tools | 91 (65 AUTO + 17 REVERSIBLE + 9 APPROVAL) |
 | Migrations | 27 files (001–023 plus 4 timestamped migrations: 3 hardening, 1 `avatars` bucket) |
-| Last phase | Phase 36 — Task card and Tasks page fixes: reopen from Done, per-tab sort and group, overdue count on Today, mobile list and grid views |
+| Last phase | Phase 37 — Undo on complete, layout per tab, Done paging |

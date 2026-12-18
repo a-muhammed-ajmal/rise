@@ -8,12 +8,12 @@ Living specification for the RISE codebase. Describes what is currently implemen
 
 | Metric | Value |
 | --- | --- |
-| Test count | 1472 passing across 74 test files |
-| Line coverage | 96.17% on `lib/**` |
+| Test count | 1497 passing across 75 test files |
+| Line coverage | 96.27% on `lib/**` |
 | Migrations | 27 files (001–023 plus 4 timestamped migrations: 3 hardening, 1 `avatars` bucket) |
 | DB tables | 32 (RLS enabled on all) |
 | AI tools | 65 AUTO + 17 REVERSIBLE + 9 APPROVAL = 91 total |
-| Last feature shipped | Phase 36 — Task card and Tasks page fixes: Done tasks reopen instead of re-completing, per-tab sort and group remembered on the device, an overdue count on Today, and list and grid views that fit a 375px phone (2026-12-18) |
+| Last feature shipped | Phase 37 — Undo on complete, layout per tab, Done paging: every "mark complete" shows a 6 s Undo that restores the earlier status, list / grid / calendar is remembered per tab, and the Done tab loads 50 at a time (2026-12-18) |
 
 _Update this table each time a phase completes or metrics change._
 
