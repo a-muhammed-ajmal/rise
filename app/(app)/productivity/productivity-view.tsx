@@ -4,8 +4,22 @@ import { useState, useMemo, useEffect, useRef, type ReactNode } from "react";
 import { todayISO } from "@/lib/format";
 import { useTasks } from "@/lib/hooks/use-tasks";
 import { useProjects } from "@/lib/hooks/use-projects";
+import { useTaskViewOptions } from "@/lib/hooks/use-task-view-options";
 import { countCompletedFocus, type TaskSnapshotData } from "@/lib/data/tasks";
 import { isFreshSnapshot, type ServerSnapshot } from "@/lib/data/snapshot";
+import {
+  GROUP_LABELS,
+  SORT_LABELS,
+  TAB_VIEW_CONFIG,
+  activeViewOptionCount,
+  countOverdue,
+  groupTasks,
+  isTaskGroup,
+  isTaskSort,
+  isTaskTab,
+  sortTasks,
+  type TaskTab,
+} from "@/lib/tasks/view-options";
 import { TaskCard } from "@/components/productivity/task-card";
 import { TaskPopup } from "@/components/productivity/task-popup";
 import { TaskToolbar } from "@/components/productivity/task-toolbar";
@@ -13,6 +27,7 @@ import { TaskCalendar } from "@/components/productivity/task-calendar";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   DropdownMenu,
@@ -20,6 +35,8 @@ import {
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
@@ -34,130 +51,75 @@ import {
   Calendar,
   SlidersHorizontal,
   CheckSquare,
+  RotateCcw,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
-import { isTaskPriority, type Project, type Task } from "@/lib/types/database";
+import type { Project, Task } from "@/lib/types/database";
 
-type Filter = "today" | "all" | "completed";
 type ViewMode = "list" | "grid" | "calendar";
-type SortBy = "priority" | "due_date" | "created_at" | "title" | "estimated";
-type GroupBy = "none" | "priority" | "project" | "status" | "tag";
 
-const PRIORITY_ORDER: Record<Task["priority"], number> = {
-  P1: 0, P2: 1, P3: 2, P4: 3,
-};
-const STATUS_LABEL: Record<string, string> = {
-  todo: "To Do", in_progress: "In Progress", blocked: "Blocked", on_hold: "On Hold", done: "Done",
-};
-
-const SORT_LABELS: Record<SortBy, string> = {
-  priority: "Priority",
-  due_date: "Due Time",
-  created_at: "Created",
-  title: "Title A–Z",
-  estimated: "Duration",
-};
-const GROUP_LABELS: Record<GroupBy, string> = {
-  none: "None",
-  priority: "Priority",
-  project: "Project",
-  status: "Status",
-  tag: "Tag",
-};
-const SORT_OPTIONS: Array<[SortBy, string]> = [
-  ["priority", SORT_LABELS.priority],
-  ["due_date", SORT_LABELS.due_date],
-  ["created_at", SORT_LABELS.created_at],
-  ["title", SORT_LABELS.title],
-  ["estimated", SORT_LABELS.estimated],
-];
-const GROUP_OPTIONS: Array<[GroupBy, string]> = [
-  ["none", GROUP_LABELS.none],
-  ["priority", GROUP_LABELS.priority],
-  ["project", GROUP_LABELS.project],
-  ["status", GROUP_LABELS.status],
-  ["tag", GROUP_LABELS.tag],
+const VIEW_MODES: Array<{ mode: ViewMode; icon: ReactNode; label: string }> = [
+  {
+    mode: "list",
+    icon: <List className="w-4 h-4" aria-hidden="true" />,
+    label: "List view",
+  },
+  {
+    mode: "grid",
+    icon: <LayoutGrid className="w-4 h-4" aria-hidden="true" />,
+    label: "Grid view",
+  },
+  {
+    mode: "calendar",
+    icon: <Calendar className="w-4 h-4" aria-hidden="true" />,
+    label: "Calendar view",
+  },
 ];
 
-function isFilter(value: unknown): value is Filter {
-  return value === "today" || value === "all" || value === "completed";
-}
+// Each tab says what it holds and offers the next step when it is empty.
+const EMPTY_STATES: Record<TaskTab, { title: string; body: string }> = {
+  today: {
+    title: "Nothing due today",
+    body: "Tasks due today and anything overdue show up here.",
+  },
+  all: {
+    title: "No open tasks",
+    body: "Every task you add stays here until you complete it.",
+  },
+  completed: {
+    title: "Nothing completed yet",
+    body: "Completed tasks show up here, newest first.",
+  },
+};
 
-function sortTasks(tasks: Task[], sortBy: SortBy): Task[] {
-  return [...tasks].sort((a, b) => {
-    switch (sortBy) {
-      case "priority":
-        return PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority];
-      case "due_date": {
-        // No date → always last, newest-created first
-        if (!a.due_date && !b.due_date) return b.created_at.localeCompare(a.created_at);
-        if (!a.due_date) return 1;
-        if (!b.due_date) return -1;
-        // Primary: date ascending (today before tomorrow, yesterday before today)
-        const dateCmp = a.due_date.localeCompare(b.due_date);
-        if (dateCmp !== 0) return dateCmp;
-        // Same date: timed tasks first (chronological), then date-only (newest-created first)
-        if (a.due_time && !b.due_time) return -1;
-        if (!a.due_time && b.due_time) return 1;
-        if (a.due_time && b.due_time) return a.due_time.localeCompare(b.due_time);
-        return b.created_at.localeCompare(a.created_at);
-      }
-      case "created_at":
-        return b.created_at.localeCompare(a.created_at);
-      case "title":
-        return a.title.localeCompare(b.title);
-      case "estimated": {
-        const ae = a.estimated_time ?? Infinity;
-        const be = b.estimated_time ?? Infinity;
-        return ae - be;
-      }
-      default: return 0;
-    }
-  });
-}
-
-function groupTasks(
-  tasks: Task[],
-  groupBy: GroupBy,
-  projects: Project[]
-): Array<{ key: string; label: string; tasks: Task[] }> {
-  if (groupBy === "none") return [{ key: "all", label: "", tasks }];
-
-  const groups = new Map<string, Task[]>();
-  tasks.forEach((task) => {
-    let key = "";
-    switch (groupBy) {
-      case "priority": key = task.priority; break;
-      case "status":   key = task.status;   break;
-      case "project":  key = task.project_id ?? "__none__"; break;
-      case "tag":      key = task.labels?.[0] ?? "__none__"; break;
-    }
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key)!.push(task);
-  });
-
-  return Array.from(groups.entries())
-    .map(([key, tasks]) => {
-      let label = key;
-      if (groupBy === "priority") label = `${key} – ${key === "P1" ? "Urgent" : key === "P2" ? "High" : key === "P3" ? "Medium" : "Low"}`;
-      if (groupBy === "status") label = STATUS_LABEL[key] ?? key;
-      if (groupBy === "project") {
-        label = key === "__none__" ? "No Project" : (projects.find((p) => p.id === key)?.name ?? "Unknown Project");
-      }
-      if (groupBy === "tag") label = key === "__none__" ? "No Tag" : `#${key}`;
-      return { key, label, tasks };
-    })
-    .sort((a, b) => {
-      if (groupBy === "priority") {
-        const aOrder = isTaskPriority(a.key) ? PRIORITY_ORDER[a.key] : 99;
-        const bOrder = isTaskPriority(b.key) ? PRIORITY_ORDER[b.key] : 99;
-        return aOrder - bOrder;
-      }
-      return a.label.localeCompare(b.label);
-    });
+// A removable chip for one active sort or group choice. The pseudo-element
+// stretches the tap area to 44px tall without making the chip look bigger.
+function OptionChip({
+  label,
+  clearLabel,
+  onClear,
+}: {
+  label: string;
+  clearLabel: string;
+  onClear: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClear}
+      className="relative inline-flex items-center gap-1 h-8 px-3 rounded-full text-xs font-semibold
+                 bg-[var(--mod-tasks-tint)] text-[var(--mod-tasks)]
+                 border border-[var(--mod-tasks)]/20 hover:opacity-80 transition-opacity
+                 before:absolute before:inset-x-0 before:-inset-y-1.5 before:content-['']"
+      aria-label={clearLabel}
+    >
+      {label}
+      <X className="w-3.5 h-3.5" aria-hidden="true" />
+    </button>
+  );
 }
 
 // Loaded for the view's starting state: the Today tab.
@@ -167,11 +129,22 @@ export type ProductivityInitial = {
   completedFocus: ServerSnapshot<number> | null;
 };
 
-export function ProductivityView({ initial }: { initial: ProductivityInitial }) {
-  const [filter, setFilter] = useState<Filter>("today");
+export function ProductivityView({
+  initial,
+}: {
+  initial: ProductivityInitial;
+}) {
+  const [filter, setFilter] = useState<TaskTab>("today");
   const [view, setView] = useState<ViewMode>("list");
-  const [sortBy, setSortBy] = useState<SortBy>("due_date");
-  const [groupBy, setGroupBy] = useState<GroupBy>("none");
+  const { options, setSort, setGroup, reset } = useTaskViewOptions();
+  const tabConfig = TAB_VIEW_CONFIG[filter];
+  const { sort: sortBy, group: groupBy } = options[filter];
+  // The calendar lays tasks out by day, so grouping has nothing to act on there.
+  const groupingApplies = view !== "calendar";
+  const effectiveGroup = groupingApplies ? groupBy : "none";
+  const activeOptionCount = activeViewOptionCount(filter, options[filter], {
+    grouping: groupingApplies,
+  });
 
   const [creatingTask, setCreatingTask] = useState(false);
   // Held as a snapshot, not an id looked up in `tasks`: saving a task that no
@@ -181,41 +154,79 @@ export function ProductivityView({ initial }: { initial: ProductivityInitial }) 
   const [detailTask, setDetailTask] = useState<Task | null>(null);
   const [bulkMode, setBulkMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
   const [completedFocusCount, setCompletedFocusCount] = useState(
     initial.completedFocus?.data ?? 0,
   );
   const focusSnapshotConsumed = useRef(false);
 
   const {
-    tasks, loading, createTask, updateTask, completeTask, deleteTask,
-    duplicateTask, bulkComplete, bulkDelete, bulkUpdatePriority, starTask, refresh,
-  } = useTasks(filter === "completed" ? "completed" : filter, undefined, initial.tasks);
+    tasks,
+    loading,
+    createTask,
+    updateTask,
+    completeTask,
+    reopenTask,
+    deleteTask,
+    duplicateTask,
+    bulkComplete,
+    bulkDelete,
+    bulkUpdatePriority,
+    starTask,
+    refresh,
+  } = useTasks(filter, undefined, initial.tasks);
 
   const { projects } = useProjects(initial.projects);
 
   const projectNameById = useMemo(
     () => new Map(projects.map((p) => [p.id, p.name])),
-    [projects]
+    [projects],
   );
 
-  const processedTasks = useMemo(() => sortTasks(tasks, sortBy), [tasks, sortBy]);
+  const today = todayISO();
 
-  const groups = useMemo(
-    () => groupTasks(processedTasks, groupBy, projects),
-    [processedTasks, groupBy, projects]
+  // Overdue count for the Today tab. Today and All both hold every open
+  // overdue task, so either can refresh it; on Done the last count stays. Rows
+  // left from the Done tab while the next list loads are skipped.
+  const [overdueCount, setOverdueCount] = useState(() =>
+    countOverdue(initial.tasks?.data.tasks ?? [], todayISO()),
+  );
+  const openRowsLoaded =
+    filter !== "completed" &&
+    !loading &&
+    tasks.every((t) => t.status !== "done");
+  const liveOverdue = openRowsLoaded
+    ? countOverdue(tasks, today)
+    : overdueCount;
+  if (liveOverdue !== overdueCount) setOverdueCount(liveOverdue);
+
+  const processedTasks = useMemo(
+    () => sortTasks(tasks, sortBy),
+    [tasks, sortBy],
   );
 
   // Today's focus section
   const starredTodayTasks = useMemo(
-    () => filter === "today"
-      ? tasks.filter((t) => t.is_focus && t.focus_date === todayISO()).slice(0, 3)
-      : [],
-    [tasks, filter]
+    () =>
+      filter === "today"
+        ? processedTasks
+            .filter((t) => t.is_focus && t.focus_date === today)
+            .slice(0, 3)
+        : [],
+    [processedTasks, filter, today],
   );
-  const starredIds = useMemo(() => new Set(starredTodayTasks.map((t) => t.id)), [starredTodayTasks]);
-  const regularTodayTasks = useMemo(
-    () => filter === "today" ? processedTasks.filter((t) => !starredIds.has(t.id)) : processedTasks,
-    [processedTasks, starredIds, filter]
+  const regularTasks = useMemo(() => {
+    const starredIds = new Set(starredTodayTasks.map((t) => t.id));
+    return processedTasks.filter((t) => !starredIds.has(t.id));
+  }, [processedTasks, starredTodayTasks]);
+
+  const sections = useMemo(
+    () =>
+      groupTasks(regularTasks, effectiveGroup, {
+        projectNames: projectNameById,
+        today,
+      }),
+    [regularTasks, effectiveGroup, projectNameById, today],
   );
 
   // Completed focus count (for progress bar). The server snapshot stands in for
@@ -227,8 +238,47 @@ export function ProductivityView({ initial }: { initial: ProductivityInitial }) 
     if (filter !== "today" || useSnapshot) return;
     countCompletedFocus(createClient(), todayISO())
       .then(setCompletedFocusCount)
-      .catch((error) => console.error("[productivity] focus count failed:", error));
+      .catch((error) =>
+        console.error("[productivity] focus count failed:", error),
+      );
   }, [filter, initial.completedFocus]);
+
+  // ── View helpers ───────────────────────────────────────────────────────────
+  function exitBulkMode() {
+    setBulkMode(false);
+    setSelectedIds(new Set());
+  }
+
+  function changeTab(next: TaskTab) {
+    setFilter(next);
+    exitBulkMode();
+  }
+
+  function changeView(next: ViewMode) {
+    setView(next);
+    // Calendar cards cannot be selected, so a selection would be invisible there.
+    if (next === "calendar") exitBulkMode();
+  }
+
+  // ── Single-task actions ────────────────────────────────────────────────────
+  async function handleComplete(id: string) {
+    try {
+      await completeTask(id);
+    } catch (error) {
+      console.error("[productivity] complete failed:", error);
+      toast.error("Couldn't complete the task. Please try again.");
+    }
+  }
+
+  async function handleReopen(id: string) {
+    try {
+      await reopenTask(id);
+      toast.success("Task reopened");
+    } catch (error) {
+      console.error("[productivity] reopen failed:", error);
+      toast.error("Couldn't reopen the task. Please try again.");
+    }
+  }
 
   // ── Bulk helpers ───────────────────────────────────────────────────────────
   function toggleBulkMode() {
@@ -247,42 +297,59 @@ export function ProductivityView({ initial }: { initial: ProductivityInitial }) 
 
   async function handleBulkComplete() {
     const count = selectedIds.size;
-    await bulkComplete(Array.from(selectedIds));
-    setSelectedIds(new Set());
-    toast.success(`${count} task${count !== 1 ? "s" : ""} completed`);
+    try {
+      await bulkComplete(Array.from(selectedIds));
+      setSelectedIds(new Set());
+      toast.success(`${count} task${count !== 1 ? "s" : ""} completed`);
+    } catch (error) {
+      console.error("[productivity] bulk complete failed:", error);
+      toast.error("Couldn't complete the selected tasks. Please try again.");
+    }
   }
 
   async function handleBulkDelete() {
     const count = selectedIds.size;
-    await bulkDelete(Array.from(selectedIds));
-    setSelectedIds(new Set());
-    toast.success(`${count} task${count !== 1 ? "s" : ""} deleted`);
+    try {
+      await bulkDelete(Array.from(selectedIds));
+      setSelectedIds(new Set());
+      toast.success(
+        `${count} task${count !== 1 ? "s" : ""} moved to the recycle bin`,
+      );
+    } catch (error) {
+      console.error("[productivity] bulk delete failed:", error);
+      toast.error("Couldn't delete the selected tasks. Please try again.");
+    }
   }
 
   async function handleBulkPriority(p: Task["priority"]) {
-    await bulkUpdatePriority(Array.from(selectedIds), p);
-    setSelectedIds(new Set());
-    toast.success("Priority updated");
+    try {
+      await bulkUpdatePriority(Array.from(selectedIds), p);
+      setSelectedIds(new Set());
+      toast.success("Priority updated");
+    } catch (error) {
+      console.error("[productivity] bulk priority failed:", error);
+      toast.error("Couldn't update the priority. Please try again.");
+    }
   }
 
   function commonCardProps(task: Task) {
     return {
       task,
-      onComplete: completeTask,
+      onComplete: handleComplete,
+      onReopen: handleReopen,
       onUpdate: updateTask,
       onDelete: deleteTask,
       onDuplicate: duplicateTask,
       onStar: starTask,
       onOpenDetail: (t: Task) => setDetailTask(t),
-      projectName: task.project_id ? projectNameById.get(task.project_id) ?? null : null,
+      projectName: task.project_id
+        ? (projectNameById.get(task.project_id) ?? null)
+        : null,
       bulkMode,
       selected: selectedIds.has(task.id),
       onToggleSelect: toggleSelectTask,
     };
   }
-
-  // ── Derived state for toolbar ──────────────────────────────────────────────
-  const hasActiveFilters = sortBy !== "due_date" || groupBy !== "none";
 
   // ── Task list renderer ─────────────────────────────────────────────────────
   function renderTaskGroup(groupedTasks: Task[]) {
@@ -304,8 +371,21 @@ export function ProductivityView({ initial }: { initial: ProductivityInitial }) 
     );
   }
 
+  const emptyState = EMPTY_STATES[filter];
+  const sortIsDefault = sortBy === tabConfig.defaults.sort;
+  const groupIsDefault =
+    !groupingApplies || groupBy === tabConfig.defaults.group;
+
   return (
-    <div className="module-tone tone-tasks p-3 md:p-5 max-w-2xl space-y-3">
+    <div
+      className={cn(
+        "module-tone tone-tasks p-3 md:p-5 max-w-2xl space-y-3",
+        // Room to scroll the last card clear of the add button, or of the
+        // taller bulk toolbar, which both float above the bottom navigation.
+        bulkMode ? "pb-48" : "pb-28",
+        "md:pb-5",
+      )}
+    >
       {/* ── Header ─────────────────────────────────────────────────── */}
       <div className="flex items-center justify-between slide-up stagger-1">
         <h1 className="text-h1 font-heading tracking-tight flex items-center gap-2">
@@ -314,7 +394,11 @@ export function ProductivityView({ initial }: { initial: ProductivityInitial }) 
           </div>
           Tasks
         </h1>
-        <Button onClick={() => setCreatingTask(true)} size="sm" className="gap-1.5">
+        <Button
+          onClick={() => setCreatingTask(true)}
+          size="sm"
+          className="gap-1.5"
+        >
           <Plus className="w-4 h-4" aria-hidden="true" />
           New
         </Button>
@@ -325,15 +409,23 @@ export function ProductivityView({ initial }: { initial: ProductivityInitial }) 
         <Tabs
           value={filter}
           onValueChange={(v) => {
-            if (!isFilter(v)) return;
-            setFilter(v);
-            setBulkMode(false);
-            setSelectedIds(new Set());
+            if (isTaskTab(v)) changeTab(v);
           }}
         >
           <TabsList className="w-full">
             <TabsTrigger value="today" className="flex-1 gap-1.5">
               <Star className="w-3.5 h-3.5" aria-hidden="true" /> Today
+              {overdueCount > 0 && (
+                <>
+                  <span
+                    className="inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full text-[11px] font-semibold tabular-nums bg-[var(--color-danger-tint)] text-[var(--color-danger)]"
+                    aria-hidden="true"
+                  >
+                    {overdueCount}
+                  </span>
+                  <span className="sr-only">, {overdueCount} overdue</span>
+                </>
+              )}
             </TabsTrigger>
             <TabsTrigger value="all" className="flex-1 gap-1.5">
               <List className="w-3.5 h-3.5" aria-hidden="true" /> All
@@ -348,20 +440,22 @@ export function ProductivityView({ initial }: { initial: ProductivityInitial }) 
       {/* ── Compact toolbar ────────────────────────────────────────── */}
       {!loading && (
         <div className="flex items-center gap-2 slide-up stagger-2">
-          {/* View mode — 3 icon buttons */}
-          <div className="flex items-center rounded-lg border border-border overflow-hidden shrink-0">
-            {([
-              { mode: "list", icon: <List className="w-3.5 h-3.5" />, label: "List view" },
-              { mode: "grid", icon: <LayoutGrid className="w-3.5 h-3.5" />, label: "Grid view" },
-              { mode: "calendar", icon: <Calendar className="w-3.5 h-3.5" />, label: "Calendar view" },
-            ] satisfies Array<{ mode: ViewMode; icon: ReactNode; label: string }>).map(({ mode, icon, label }) => (
+          {/* View mode — 3 icon buttons, 44px each */}
+          <div
+            role="group"
+            aria-label="Layout"
+            className="flex items-center rounded-lg border border-border overflow-hidden shrink-0"
+          >
+            {VIEW_MODES.map(({ mode, icon, label }) => (
               <button
                 key={mode}
                 type="button"
-                onClick={() => setView(mode)}
+                onClick={() => changeView(mode)}
                 className={cn(
-                  "p-2 transition-colors",
-                  view === mode ? "bg-primary text-primary-foreground" : "hover:bg-accent text-muted-foreground"
+                  "inline-flex items-center justify-center size-11 transition-colors",
+                  view === mode
+                    ? "bg-primary text-primary-foreground"
+                    : "hover:bg-accent text-muted-foreground",
                 )}
                 aria-label={label}
                 aria-pressed={view === mode}
@@ -371,133 +465,226 @@ export function ProductivityView({ initial }: { initial: ProductivityInitial }) 
             ))}
           </div>
 
-          {/* Sort + Group combined dropdown */}
+          {/* Sort + Group — the count says how many choices differ from this tab's default */}
           <DropdownMenu>
             <DropdownMenuTrigger
               className={cn(
-                "inline-flex items-center gap-1.5 h-8 px-3 text-xs rounded-md border transition-colors font-medium",
-                hasActiveFilters
+                "inline-flex items-center gap-1.5 h-11 px-3 text-xs rounded-md border transition-colors font-medium",
+                activeOptionCount > 0
                   ? "border-[var(--brand)]/50 bg-[var(--brand-tint)] text-[var(--brand-text)]"
-                  : "border-border bg-background hover:bg-accent text-foreground"
+                  : "border-border bg-background hover:bg-accent text-foreground",
               )}
-              aria-label="Sort and group options"
+              aria-label={
+                activeOptionCount > 0
+                  ? `Sort and group, ${activeOptionCount} changed from default`
+                  : "Sort and group"
+              }
             >
-              <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
-              <span className="hidden md:inline">Sort</span>
-              {hasActiveFilters && <span className="w-1.5 h-1.5 rounded-full bg-[var(--brand)] md:hidden" />}
+              <SlidersHorizontal className="w-4 h-4" aria-hidden="true" />
+              <span>Sort</span>
+              {activeOptionCount > 0 && (
+                <span
+                  className="inline-flex items-center justify-center min-w-5 h-5 px-1 rounded-full text-[11px] font-semibold tabular-nums bg-brand-action text-white"
+                  aria-hidden="true"
+                >
+                  {activeOptionCount}
+                </span>
+              )}
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-44">
+            <DropdownMenuContent align="start" className="w-56">
               <DropdownMenuGroup>
-                <DropdownMenuLabel className="text-xs">Sort by</DropdownMenuLabel>
-                {SORT_OPTIONS.map(([val, label]) => (
-                  <DropdownMenuItem
-                    key={val}
-                    onClick={() => setSortBy(val)}
-                    className={cn("text-xs", sortBy === val && "font-semibold")}
-                  >
-                    {label}
-                    {sortBy === val && <span className="ml-auto text-[var(--brand)]">✓</span>}
-                  </DropdownMenuItem>
-                ))}
+                <DropdownMenuLabel className="text-xs">
+                  Sort by
+                </DropdownMenuLabel>
+                <DropdownMenuRadioGroup
+                  value={sortBy}
+                  onValueChange={(value) => {
+                    if (isTaskSort(value)) setSort(filter, value);
+                  }}
+                >
+                  {tabConfig.sorts.map((value) => (
+                    <DropdownMenuRadioItem
+                      key={value}
+                      value={value}
+                      className="min-h-11 text-sm md:min-h-9"
+                    >
+                      {SORT_LABELS[value]}
+                      {value === tabConfig.defaults.sort && (
+                        <span className="text-xs text-muted-foreground">
+                          (default)
+                        </span>
+                      )}
+                    </DropdownMenuRadioItem>
+                  ))}
+                </DropdownMenuRadioGroup>
               </DropdownMenuGroup>
-              <DropdownMenuSeparator />
-              <DropdownMenuGroup>
-                <DropdownMenuLabel className="text-xs">Group by</DropdownMenuLabel>
-                {GROUP_OPTIONS.map(([val, label]) => (
+              {groupingApplies && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuGroup>
+                    <DropdownMenuLabel className="text-xs">
+                      Group by
+                    </DropdownMenuLabel>
+                    <DropdownMenuRadioGroup
+                      value={groupBy}
+                      onValueChange={(value) => {
+                        if (isTaskGroup(value)) setGroup(filter, value);
+                      }}
+                    >
+                      {tabConfig.groups.map((value) => (
+                        <DropdownMenuRadioItem
+                          key={value}
+                          value={value}
+                          className="min-h-11 text-sm md:min-h-9"
+                        >
+                          {GROUP_LABELS[value]}
+                          {value === tabConfig.defaults.group && (
+                            <span className="text-xs text-muted-foreground">
+                              (default)
+                            </span>
+                          )}
+                        </DropdownMenuRadioItem>
+                      ))}
+                    </DropdownMenuRadioGroup>
+                  </DropdownMenuGroup>
+                </>
+              )}
+              {activeOptionCount > 0 && (
+                <>
+                  <DropdownMenuSeparator />
                   <DropdownMenuItem
-                    key={val}
-                    onClick={() => setGroupBy(val)}
-                    className={cn("text-xs", groupBy === val && "font-semibold")}
+                    onClick={() => reset(filter)}
+                    className="min-h-11 gap-2 text-sm md:min-h-9"
                   >
-                    {label}
-                    {groupBy === val && <span className="ml-auto text-[var(--brand)]">✓</span>}
+                    <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                    Reset to default
                   </DropdownMenuItem>
-                ))}
-              </DropdownMenuGroup>
+                </>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
 
-          {/* Bulk select toggle — pushed to the right */}
-          <button
-            type="button"
-            onClick={toggleBulkMode}
-            className={cn(
-              "ml-auto inline-flex items-center gap-1.5 h-8 px-3 text-xs rounded-md border transition-colors font-medium",
-              bulkMode
-                ? "border-primary bg-primary text-primary-foreground"
-                : "border-border bg-background hover:bg-accent text-foreground"
-            )}
-            aria-pressed={bulkMode}
-          >
-            <CheckSquare className="w-3.5 h-3.5" aria-hidden="true" />
-            <span className="hidden md:inline">{bulkMode ? "Done" : "Select"}</span>
-          </button>
+          {/* Bulk select toggle — pushed to the right; calendar cards cannot be selected */}
+          {view !== "calendar" && (
+            <button
+              type="button"
+              onClick={toggleBulkMode}
+              className={cn(
+                "ml-auto inline-flex items-center gap-1.5 h-11 px-3 text-xs rounded-md border transition-colors font-medium",
+                bulkMode
+                  ? "border-primary bg-primary text-primary-foreground"
+                  : "border-border bg-background hover:bg-accent text-foreground",
+              )}
+              aria-pressed={bulkMode}
+            >
+              {bulkMode ? (
+                <X className="w-4 h-4" aria-hidden="true" />
+              ) : (
+                <CheckSquare className="w-4 h-4" aria-hidden="true" />
+              )}
+              {bulkMode ? "Cancel" : "Select"}
+            </button>
+          )}
         </div>
       )}
 
-      {/* ── Active filter chips ─────────────────────────────────────── */}
-      {!loading && hasActiveFilters && (
-        <div className="flex flex-wrap gap-1.5 slide-up">
-          {sortBy !== "due_date" && (
-            <button
-              type="button"
-              onClick={() => setSortBy("priority")}
-              className="inline-flex items-center gap-1 h-6 px-2.5 rounded-full text-[11px] font-semibold
-                         bg-[var(--mod-tasks-tint)] text-[var(--mod-tasks)]
-                         border border-[var(--mod-tasks)]/20 hover:opacity-80 transition-opacity"
-              aria-label={`Clear sort: ${SORT_LABELS[sortBy]}`}
-            >
-              Sort: {SORT_LABELS[sortBy]}
-              <X className="w-3 h-3" aria-hidden="true" />
-            </button>
+      {/* ── Active sort / group chips ───────────────────────────────── */}
+      {!loading && activeOptionCount > 0 && (
+        <div className="flex flex-wrap items-center gap-2 slide-up">
+          {!sortIsDefault && (
+            <OptionChip
+              label={`Sort: ${SORT_LABELS[sortBy]}`}
+              clearLabel={`Clear sort: ${SORT_LABELS[sortBy]}, back to ${SORT_LABELS[tabConfig.defaults.sort]}`}
+              onClear={() => setSort(filter, tabConfig.defaults.sort)}
+            />
           )}
-          {groupBy !== "none" && (
+          {!groupIsDefault && (
+            <OptionChip
+              label={`Group: ${GROUP_LABELS[groupBy]}`}
+              clearLabel={`Clear group: ${GROUP_LABELS[groupBy]}`}
+              onClear={() => setGroup(filter, tabConfig.defaults.group)}
+            />
+          )}
+          {activeOptionCount > 1 && (
             <button
               type="button"
-              onClick={() => setGroupBy("none")}
-              className="inline-flex items-center gap-1 h-6 px-2.5 rounded-full text-[11px] font-semibold
-                         bg-[var(--mod-tasks-tint)] text-[var(--mod-tasks)]
-                         border border-[var(--mod-tasks)]/20 hover:opacity-80 transition-opacity"
-              aria-label={`Clear group: ${GROUP_LABELS[groupBy]}`}
+              onClick={() => reset(filter)}
+              className="relative h-8 px-2 text-xs font-medium text-[var(--brand-text)] hover:underline before:absolute before:inset-x-0 before:-inset-y-1.5 before:content-['']"
             >
-              Group: {GROUP_LABELS[groupBy]}
-              <X className="w-3 h-3" aria-hidden="true" />
+              Reset
             </button>
           )}
         </div>
+      )}
+
+      {bulkMode && selectedIds.size === 0 && (
+        <p className="text-xs text-muted-foreground" aria-live="polite">
+          Tap tasks to select them.
+        </p>
       )}
 
       {/* ── Task content ────────────────────────────────────────────── */}
       {loading ? (
         <div className="flex items-center justify-center py-12">
-          <Loader2 className="w-6 h-6 animate-spin text-mod-tasks" aria-hidden="true" />
+          <Loader2
+            className="w-6 h-6 animate-spin text-mod-tasks"
+            aria-hidden="true"
+          />
           <span className="sr-only">Loading tasks</span>
         </div>
       ) : tasks.length === 0 ? (
         <div className="text-center py-16 space-y-2 slide-up">
           <div className="w-16 h-16 rounded-2xl bg-mod-tasks-tint flex items-center justify-center mx-auto mb-3">
             {filter === "completed" ? (
-              <CheckCircle2 className="w-8 h-8 text-mod-tasks" />
+              <CheckCircle2
+                className="w-8 h-8 text-mod-tasks"
+                aria-hidden="true"
+              />
             ) : (
-              <Inbox className="w-8 h-8 text-mod-tasks" />
+              <Inbox className="w-8 h-8 text-mod-tasks" aria-hidden="true" />
             )}
           </div>
-          <p className="text-muted-foreground text-sm">
-            {filter === "today" ? "Nothing due today — all clear!" :
-             filter === "completed" ? "No completed tasks yet." :
-             "No active tasks."}
+          <p className="text-sm font-semibold text-foreground">
+            {emptyState.title}
           </p>
-          {filter !== "completed" && (
-            <Button variant="ghost" size="sm" onClick={() => setCreatingTask(true)}>
-              Add a task
-            </Button>
-          )}
+          <p className="text-muted-foreground text-sm">{emptyState.body}</p>
+          <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
+            {filter !== "completed" && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setCreatingTask(true)}
+              >
+                <Plus className="w-4 h-4" aria-hidden="true" />
+                Add a task
+              </Button>
+            )}
+            {filter === "today" && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => changeTab("all")}
+              >
+                See all tasks
+              </Button>
+            )}
+            {filter === "completed" && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => changeTab("today")}
+              >
+                Go to Today
+              </Button>
+            )}
+          </div>
         </div>
       ) : view === "calendar" ? (
         <div className="slide-up stagger-3">
           <TaskCalendar
             tasks={processedTasks}
-            onComplete={completeTask}
+            onComplete={handleComplete}
+            onReopen={handleReopen}
             onUpdate={updateTask}
             onDelete={deleteTask}
             onDuplicate={duplicateTask}
@@ -514,64 +701,75 @@ export function ProductivityView({ initial }: { initial: ProductivityInitial }) 
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <Star className="w-3.5 h-3.5 fill-[var(--color-warning)] text-[var(--color-warning)]" aria-hidden="true" />
-                    <span className="text-xs font-semibold text-[var(--color-warning)] uppercase tracking-wide">Focus</span>
+                    <Star
+                      className="w-3.5 h-3.5 fill-[var(--color-warning)] text-[var(--color-warning)]"
+                      aria-hidden="true"
+                    />
+                    <span className="text-xs font-semibold text-[var(--color-warning)] uppercase tracking-wide">
+                      Focus
+                    </span>
                   </div>
                   <span className="text-xs text-muted-foreground tabular-nums">
-                    {completedFocusCount}/{starredTodayTasks.length + completedFocusCount} done
+                    {completedFocusCount}/
+                    {starredTodayTasks.length + completedFocusCount} done
                   </span>
                 </div>
                 <Progress
-                  value={starredTodayTasks.length + completedFocusCount > 0
-                    ? (completedFocusCount / (starredTodayTasks.length + completedFocusCount)) * 100
-                    : 0}
+                  value={
+                    starredTodayTasks.length + completedFocusCount > 0
+                      ? (completedFocusCount /
+                          (starredTodayTasks.length + completedFocusCount)) *
+                        100
+                      : 0
+                  }
                   className="h-1.5"
                 />
               </div>
 
-              {view === "grid" ? (
-                <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
-                  {starredTodayTasks.map((task) => (
-                    <TaskCard key={task.id} {...commonCardProps(task)} view="grid" />
-                  ))}
-                </div>
-              ) : (
-                <div className="space-y-2">
-                  {starredTodayTasks.map((task) => (
-                    <TaskCard key={task.id} {...commonCardProps(task)} view="list" />
-                  ))}
-                </div>
-              )}
+              {renderTaskGroup(starredTodayTasks)}
 
-              {regularTodayTasks.length > 0 && (
+              {regularTasks.length > 0 && (
                 <div className="flex items-center gap-2 pt-1">
                   <div className="h-px flex-1 bg-border" />
-                  <span className="text-xs text-muted-foreground">Other tasks</span>
+                  <span className="text-xs text-muted-foreground">
+                    Other tasks
+                  </span>
                   <div className="h-px flex-1 bg-border" />
                 </div>
               )}
             </div>
           )}
 
-          {/* Grouped tasks */}
-          {(filter === "today"
-            ? groups.map((g) => ({ ...g, tasks: g.tasks.filter((t) => !starredIds.has(t.id)) })).filter((g) => g.tasks.length > 0)
-            : groups
-          ).map((group) => (
-            <div key={group.key} className="space-y-2">
-              {groupBy !== "none" && (
+          {/* Sections — one unlabelled section when not grouped */}
+          {sections.map((section) => (
+            <section
+              key={section.key}
+              className="space-y-2"
+              aria-label={effectiveGroup !== "none" ? section.label : undefined}
+            >
+              {effectiveGroup !== "none" && (
                 <div className="flex items-center gap-2">
-                  <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-                    {group.label}
+                  <h3
+                    className={cn(
+                      "text-xs font-semibold uppercase tracking-wide",
+                      section.key === "overdue"
+                        ? "text-[var(--color-danger)]"
+                        : "text-muted-foreground",
+                    )}
+                  >
+                    {section.label}
                   </h3>
-                  <Badge variant="outline" className="text-xs h-4 px-1.5">
-                    {group.tasks.length}
+                  <Badge
+                    variant="outline"
+                    className="text-xs h-5 px-1.5 tabular-nums"
+                  >
+                    {section.tasks.length}
                   </Badge>
                   <div className="h-px flex-1 bg-border" />
                 </div>
               )}
-              {renderTaskGroup(group.tasks)}
-            </div>
+              {renderTaskGroup(section.tasks)}
+            </section>
           ))}
 
           <p className="text-xs text-center text-muted-foreground pt-2">
@@ -580,12 +778,12 @@ export function ProductivityView({ initial }: { initial: ProductivityInitial }) 
         </div>
       )}
 
-      {/* ── Mobile FAB — hidden during bulk mode ────────────────────── */}
+      {/* ── Mobile FAB — hidden during bulk mode; clears the nav and its safe area ── */}
       {!bulkMode && (
         <button
           type="button"
           onClick={() => setCreatingTask(true)}
-          className="fixed bottom-20 right-4 md:hidden w-14 h-14 rounded-full bg-brand-action text-white shadow-brand transition-all hover:bg-brand-hover active:scale-95 flex items-center justify-center z-40"
+          className="fixed bottom-[calc(80px+env(safe-area-inset-bottom))] right-4 md:hidden w-14 h-14 rounded-full bg-brand-action text-white shadow-brand transition-all hover:bg-brand-hover active:scale-95 flex items-center justify-center z-40"
           aria-label="Add task"
         >
           <Plus className="w-6 h-6" aria-hidden="true" />
@@ -596,11 +794,23 @@ export function ProductivityView({ initial }: { initial: ProductivityInitial }) 
       <TaskToolbar
         selectedCount={selectedIds.size}
         totalCount={tasks.length}
+        canComplete={filter !== "completed"}
         onSelectAll={() => setSelectedIds(new Set(tasks.map((t) => t.id)))}
         onComplete={handleBulkComplete}
-        onDelete={handleBulkDelete}
+        onDelete={() => setConfirmBulkDelete(true)}
         onSetPriority={handleBulkPriority}
-        onClearSelection={() => { setSelectedIds(new Set()); setBulkMode(false); }}
+        onClearSelection={exitBulkMode}
+      />
+
+      <ConfirmDialog
+        open={confirmBulkDelete}
+        onOpenChange={setConfirmBulkDelete}
+        title={`Delete ${selectedIds.size} task${selectedIds.size !== 1 ? "s" : ""}?`}
+        description="They will move to the recycle bin and can be restored."
+        confirmLabel="Delete"
+        onConfirm={() => {
+          void handleBulkDelete();
+        }}
       />
 
       {/* ── Task popup ──────────────────────────────────────────────── */}
@@ -609,7 +819,10 @@ export function ProductivityView({ initial }: { initial: ProductivityInitial }) 
           task={detailTask}
           projects={projects}
           defaultProjectId={null}
-          onClose={() => { setDetailTask(null); setCreatingTask(false); }}
+          onClose={() => {
+            setDetailTask(null);
+            setCreatingTask(false);
+          }}
           onCreate={async (data) => {
             await createTask({ ...data, project_id: data.project_id ?? null });
             toast.success("Task added");

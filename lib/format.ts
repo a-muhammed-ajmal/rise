@@ -1,4 +1,4 @@
-import { format, parseISO, isToday, isYesterday, isTomorrow } from "date-fns";
+import { format, parseISO } from "date-fns";
 
 // AED currency — per spec, all amounts in UAE Dirham
 export function formatAED(amount: number): string {
@@ -44,12 +44,17 @@ export function formatDateTime(dateStr: string): string {
 }
 
 // Human-friendly relative date labels
+// "Today" / "Yesterday" / "Tomorrow" against the Dubai calendar day, else
+// DD/MM/YYYY. Compared as Dubai dates rather than with date-fns' isToday(),
+// which reads the runtime's own zone: a UTC server rendering between 00:00 and
+// 04:00 Dubai called today's tasks "Tomorrow" and disagreed with the browser.
 export function formatRelativeDate(dateStr: string): string {
-  const date = parseISO(dateStr);
-  if (isToday(date)) return "Today";
-  if (isYesterday(date)) return "Yesterday";
-  if (isTomorrow(date)) return "Tomorrow";
-  return format(date, "dd/MM/yyyy");
+  const day = dateStr.slice(0, 10);
+  const today = todayISO();
+  if (day === today) return "Today";
+  if (day === addDaysISO(today, -1)) return "Yesterday";
+  if (day === addDaysISO(today, 1)) return "Tomorrow";
+  return format(parseISO(day), "dd/MM/yyyy");
 }
 
 // Any instant as YYYY-MM-DD in Asia/Dubai timezone (UTC+4, no DST).

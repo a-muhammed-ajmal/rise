@@ -153,6 +153,24 @@ describe("formatRelativeDate", () => {
     vi.setSystemTime(new Date("2026-06-23T12:00:00"));
     expect(formatRelativeDate("2026-07-01")).toBe("01/07/2026");
   });
+
+  // Regression: date-fns' isToday() read the runtime's zone, so between 00:00
+  // and 04:00 Dubai a UTC server still saw the previous day and labelled
+  // today's tasks "Tomorrow".
+  it("uses the Dubai day just after Dubai midnight", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-06-23T21:30:00Z")); // 01:30 on 24 June in Dubai
+    expect(formatRelativeDate("2026-06-24")).toBe("Today");
+    expect(formatRelativeDate("2026-06-23")).toBe("Yesterday");
+    expect(formatRelativeDate("2026-06-25")).toBe("Tomorrow");
+  });
+
+  it("reads only the date part of a timestamp", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-06-23T12:00:00Z"));
+    expect(formatRelativeDate("2026-06-23T05:00:00Z")).toBe("Today");
+    expect(formatRelativeDate("2026-01-05T05:00:00Z")).toBe("05/01/2026");
+  });
 });
 
 describe("todayISO", () => {

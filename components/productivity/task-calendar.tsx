@@ -24,6 +24,8 @@ import { PRIORITY_DOT } from './task-constants'
 interface TaskCalendarProps {
   tasks: Task[]
   onComplete: (id: string) => void
+  /** Reopens a completed task (the Done tab's calendar). */
+  onReopen?: (id: string) => void
   onUpdate: (id: string, data: Partial<Task>) => Promise<void>
   onDelete: (id: string) => void
   onDuplicate?: (id: string) => void
@@ -36,6 +38,7 @@ interface TaskCalendarProps {
 export function TaskCalendar({
   tasks,
   onComplete,
+  onReopen,
   onUpdate,
   onDelete,
   onDuplicate,
@@ -170,6 +173,7 @@ export function TaskCalendar({
                 key={task.id}
                 task={task}
                 onComplete={onComplete}
+                onReopen={onReopen}
                 onUpdate={onUpdate}
                 onDelete={onDelete}
                 onDuplicate={onDuplicate}
@@ -193,6 +197,7 @@ export function TaskCalendar({
               key={task.id}
               task={task}
               onComplete={onComplete}
+              onReopen={onReopen}
               onUpdate={onUpdate}
               onDelete={onDelete}
               onDuplicate={onDuplicate}
