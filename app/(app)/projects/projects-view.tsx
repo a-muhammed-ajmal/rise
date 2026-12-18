@@ -32,6 +32,7 @@ import {
   ChevronLeft,
 } from "lucide-react";
 import { formatDate } from "@/lib/format";
+import { completeWithUndo } from "@/lib/tasks/complete-with-undo";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import type { Project, ProjectCategory, Task } from "@/lib/types/database";
@@ -59,7 +60,7 @@ export function ProjectsView({ initial }: { initial: ProjectsInitial }) {
   const { projects, loading: projectsLoading, createProject, updateProject, deleteProject } =
     useProjects(initial.projects);
 
-  const { tasks, loading: tasksLoading, createTask, updateTask, completeTask, deleteTask, duplicateTask, starTask, refresh } =
+  const { tasks, loading: tasksLoading, createTask, updateTask, completeTask, restoreTasks, deleteTask, duplicateTask, starTask, refresh } =
     useTasks(selectedProject ? "project" : "all", selectedProject?.id, initial.tasks);
 
   // Kanban columns: group by category, hide empty, sort projects by created_at desc
@@ -100,10 +101,19 @@ export function ProjectsView({ initial }: { initial: ProjectsInitial }) {
     setDeleteProjectId(null);
   }
 
+  function handleComplete(id: string) {
+    void completeWithUndo({
+      ids: [id],
+      tasks,
+      complete: ([taskId]) => completeTask(taskId),
+      restore: restoreTasks,
+    });
+  }
+
   function cardProps(task: Task) {
     return {
       task,
-      onComplete: completeTask,
+      onComplete: handleComplete,
       onUpdate: updateTask,
       onDelete: deleteTask,
       onDuplicate: duplicateTask,

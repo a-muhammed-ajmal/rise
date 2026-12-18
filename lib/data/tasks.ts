@@ -6,7 +6,9 @@ import type { Database, Project, Task } from "@/lib/types/database";
 
 export type TaskFilter = "today" | "all" | "project" | "completed";
 
-export function hydrateTask(t: Database["public"]["Tables"]["tasks"]["Row"]): Task {
+export function hydrateTask(
+  t: Database["public"]["Tables"]["tasks"]["Row"],
+): Task {
   return {
     ...t,
     is_completed: t.completed_at !== null && t.completed_at !== undefined,
@@ -50,6 +52,31 @@ export async function loadTasks(
   const { data, error } = await query;
   if (error) throw new Error(error.message);
   return (data ?? []).map(hydrateTask);
+}
+
+/** Rows per "Load more" on the Done tab. */
+export const COMPLETED_PAGE_SIZE = 50;
+
+/**
+ * The most recently completed tasks, newest first — the Done tab, which would
+ * otherwise load every task ever finished. Fetches one row past `limit` so
+ * `hasMore` is known without a count query.
+ */
+export async function loadCompletedTasks(
+  supabase: SupabaseClient<Database>,
+  limit: number = COMPLETED_PAGE_SIZE,
+): Promise<{ tasks: Task[]; hasMore: boolean }> {
+  const { data, error } = await supabase
+    .from("tasks")
+    .select("*")
+    .is("deleted_at", null)
+    .eq("status", "done")
+    .order("completed_at", { ascending: false, nullsFirst: false })
+    .order("created_at", { ascending: false })
+    .range(0, limit);
+  if (error) throw new Error(error.message);
+  const rows = (data ?? []).map(hydrateTask);
+  return { tasks: rows.slice(0, limit), hasMore: rows.length > limit };
 }
 
 /** Active projects by name. */

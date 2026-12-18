@@ -21,7 +21,14 @@ import {
   loadProfile,
   loadWellnessData,
 } from "../modules";
-import { countCompletedFocus, hydrateTask, loadProjects, loadTasks } from "../tasks";
+import {
+  COMPLETED_PAGE_SIZE,
+  countCompletedFocus,
+  hydrateTask,
+  loadCompletedTasks,
+  loadProjects,
+  loadTasks,
+} from "../tasks";
 
 // ─── Supabase mock ───────────────────────────────────────────────────────────
 // Each from() call is one query: its chained calls are recorded, and its result
@@ -455,6 +462,42 @@ describe("loadTasks", () => {
 
   it("throws on error", async () => {
     await expect(loadTasks(mockClient({ tasks: fail }).client, "all", today)).rejects.toThrow("db down");
+  });
+});
+
+describe("loadCompletedTasks", () => {
+  const rows = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({ id: `d${i}`, completed_at: "2026-06-23T08:00:00Z" }));
+
+  it("loads live done tasks, newest completion first, one row past the page", async () => {
+    const { client, callsOf } = mockClient({ tasks: { data: rows(3) } });
+    const page = await loadCompletedTasks(client, 10);
+    expect(page.tasks).toHaveLength(3);
+    expect(page.tasks[0]).toMatchObject({ id: "d0", is_completed: true });
+    expect(page.hasMore).toBe(false);
+    const calls = callsOf("tasks");
+    expect(calls).toContainEqual(["is", ["deleted_at", null]]);
+    expect(calls).toContainEqual(["eq", ["status", "done"]]);
+    expect(calls).toContainEqual(["order", ["completed_at", { ascending: false, nullsFirst: false }]]);
+    expect(calls).toContainEqual(["order", ["created_at", { ascending: false }]]);
+    expect(calls).toContainEqual(["range", [0, 10]]);
+  });
+
+  it("reports more when the extra row comes back, and drops it", async () => {
+    const { client } = mockClient({ tasks: { data: rows(4) } });
+    const page = await loadCompletedTasks(client, 3);
+    expect(page.tasks.map((t) => t.id)).toEqual(["d0", "d1", "d2"]);
+    expect(page.hasMore).toBe(true);
+  });
+
+  it("defaults to one page", async () => {
+    const { client, callsOf } = mockClient({ tasks: {} });
+    expect(await loadCompletedTasks(client)).toEqual({ tasks: [], hasMore: false });
+    expect(callsOf("tasks")).toContainEqual(["range", [0, COMPLETED_PAGE_SIZE]]);
+  });
+
+  it("throws on error", async () => {
+    await expect(loadCompletedTasks(mockClient({ tasks: fail }).client)).rejects.toThrow("db down");
   });
 });
 

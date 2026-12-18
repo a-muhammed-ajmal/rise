@@ -32,6 +32,7 @@ import { DateTimePicker } from './DateTimePicker'
 import { DurationPicker } from './DurationPicker'
 import { RepeatEditor } from './RepeatEditor'
 import { describeRecurrence } from '@/lib/recurrence'
+import { completeWithUndo } from '@/lib/tasks/complete-with-undo'
 import { PRIORITY_MAP, PRIORITY_CONFIG, PROJECT_CATEGORIES } from './task-constants'
 import { formatRelativeDate, display12h, todayISO } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -171,7 +172,7 @@ interface TaskPopupProps {
  * `task` absent  => create mode (local draft, submitted via footer button).
  */
 export function TaskPopup({ task, projects, defaultProjectId, onClose, onCreate, refresh }: TaskPopupProps) {
-  const { tasks, updateTask, completeTask, reopenTask, deleteTask, duplicateTask, toggleFocus } = useTasks('all')
+  const { tasks, updateTask, completeTask, reopenTask, restoreTasks, deleteTask, duplicateTask, toggleFocus } = useTasks('all')
 
   const liveTask = task ? (tasks.find((t) => t.id === task.id) ?? task) : null
   const isCreate = !liveTask
@@ -443,8 +444,18 @@ export function TaskPopup({ task, projects, defaultProjectId, onClose, onCreate,
   async function handleComplete() {
     if (!liveTask) return
     setCompleting(true)
-    await completeTask(liveTask.id)
-    refresh?.()
+    // The popup closes at once, so Undo refreshes the parent's list itself.
+    const done = await completeWithUndo({
+      ids: [liveTask.id],
+      tasks: [liveTask],
+      complete: ([id]) => completeTask(id),
+      restore: restoreTasks,
+      onChange: () => refresh?.(),
+    })
+    if (!done) {
+      setCompleting(false)
+      return
+    }
     onClose()
   }
 

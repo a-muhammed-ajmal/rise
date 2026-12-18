@@ -17,6 +17,8 @@ const mockQueryChain = {
   neq: vi.fn().mockReturnThis(),
   or: vi.fn().mockReturnThis(),
   order: vi.fn().mockReturnThis(),
+  range: vi.fn().mockReturnThis(),
+  in: vi.fn().mockReturnThis(),
   then: vi.fn(),
 };
 
@@ -283,5 +285,165 @@ describe("useTasks with a server snapshot", () => {
     rerender({ filter: "today" });
     await waitFor(() => expect(mockSupabase.from).toHaveBeenCalledTimes(2));
     expect(mockQueryChain.or).toHaveBeenCalled();
+  });
+});
+
+function setupQueryError(message: string) {
+  Object.defineProperty(mockQueryChain, "then", {
+    value: (resolve: (v: unknown) => void) =>
+      Promise.resolve({ data: null, error: { message } }).then(resolve),
+    writable: true,
+    configurable: true,
+  });
+}
+
+function doneRows(n: number) {
+  return Array.from({ length: n }, (_, i) => ({
+    id: `d-${i}`,
+    title: `Done ${i}`,
+    status: "done",
+    completed_at: "2026-06-23T08:00:00Z",
+  }));
+}
+
+describe("useTasks on the Done tab (paged)", () => {
+  beforeEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+    setupQueryResolve([]);
+  });
+
+  it("loads one page of the newest completions and says there are more", async () => {
+    setupQueryResolve(doneRows(51));
+    const { result } = renderHook(() => useTasks("completed"));
+    await waitFor(() => expect(result.current.tasks).toHaveLength(50));
+    expect(result.current.hasMore).toBe(true);
+    expect(mockQueryChain.range).toHaveBeenCalledWith(0, 50);
+    expect(mockQueryChain.order).toHaveBeenCalledWith("completed_at", {
+      ascending: false,
+      nullsFirst: false,
+    });
+  });
+
+  it("loadMore fetches the next page and clears hasMore at the end", async () => {
+    setupQueryResolve(doneRows(51));
+    const { result } = renderHook(() => useTasks("completed"));
+    await waitFor(() => expect(result.current.hasMore).toBe(true));
+
+    setupQueryResolve(doneRows(60));
+    await act(async () => {
+      await result.current.loadMore();
+    });
+    expect(mockQueryChain.range).toHaveBeenLastCalledWith(0, 100);
+    expect(result.current.tasks).toHaveLength(60);
+    expect(result.current.hasMore).toBe(false);
+    expect(result.current.loadingMore).toBe(false);
+  });
+
+  it("loadMore throws on a failed load and keeps the rows shown", async () => {
+    setupQueryResolve(doneRows(51));
+    const { result } = renderHook(() => useTasks("completed"));
+    await waitFor(() => expect(result.current.tasks).toHaveLength(50));
+
+    setupQueryError("db down");
+    await act(async () => {
+      await expect(result.current.loadMore()).rejects.toThrow("db down");
+    });
+    expect(result.current.tasks).toHaveLength(50);
+    expect(result.current.loadingMore).toBe(false);
+  });
+
+  it("loadMore does nothing outside the Done tab", async () => {
+    const { result } = renderHook(() => useTasks("all"));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    await act(async () => {
+      await result.current.loadMore();
+    });
+    expect(mockQueryChain.range).not.toHaveBeenCalled();
+    expect(result.current.hasMore).toBe(false);
+  });
+
+  it("drops a Done page that arrives after switching tabs", async () => {
+    let release: (v: unknown) => void = () => {};
+    const pending = new Promise((r) => {
+      release = r;
+    });
+    Object.defineProperty(mockQueryChain, "then", {
+      value: (resolve: (v: unknown) => void) => pending.then(resolve),
+      writable: true,
+      configurable: true,
+    });
+    const { result, rerender } = renderHook(
+      ({ filter }: { filter: "completed" | "all" }) => useTasks(filter),
+      { initialProps: { filter: "completed" } },
+    );
+
+    const open = [{ id: "o-1", title: "Open", status: "todo" }];
+    setupQueryResolve(open);
+    rerender({ filter: "all" });
+    await waitFor(() => expect(result.current.tasks).toHaveLength(1));
+
+    await act(async () => {
+      release({ data: doneRows(3), error: null });
+      await pending;
+    });
+    expect(result.current.tasks.map((t) => t.id)).toEqual(["o-1"]);
+  });
+});
+
+describe("useTasks restoreTasks (undo a completion)", () => {
+  beforeEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+    setupQueryResolve([]);
+  });
+
+  it("puts each task back to its own status, one update per status", async () => {
+    const { result } = renderHook(() => useTasks("all"));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    vi.clearAllMocks();
+
+    await act(async () => {
+      await result.current.restoreTasks([
+        { id: "a", status: "in_progress" },
+        { id: "b", status: "todo" },
+        { id: "c", status: "in_progress" },
+      ]);
+    });
+
+    expect(mockQueryChain.update).toHaveBeenCalledTimes(2);
+    expect(mockQueryChain.update).toHaveBeenCalledWith({
+      status: "in_progress",
+      completed_at: null,
+    });
+    expect(mockQueryChain.update).toHaveBeenCalledWith({
+      status: "todo",
+      completed_at: null,
+    });
+    expect(mockQueryChain.in).toHaveBeenCalledWith("id", ["a", "c"]);
+    expect(mockQueryChain.in).toHaveBeenCalledWith("id", ["b"]);
+    // Then the list is refetched so the tasks reappear.
+    expect(mockQueryChain.select).toHaveBeenCalled();
+  });
+
+  it("does nothing for an empty list", async () => {
+    const { result } = renderHook(() => useTasks("all"));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    vi.clearAllMocks();
+    await act(async () => {
+      await result.current.restoreTasks([]);
+    });
+    expect(mockQueryChain.update).not.toHaveBeenCalled();
+  });
+
+  it("throws when the update fails", async () => {
+    const { result } = renderHook(() => useTasks("all"));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    setupQueryError("db down");
+    await act(async () => {
+      await expect(
+        result.current.restoreTasks([{ id: "a", status: "todo" }]),
+      ).rejects.toThrow("db down");
+    });
   });
 });

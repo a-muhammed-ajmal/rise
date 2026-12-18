@@ -23,7 +23,13 @@ export type TaskGroup =
   | "status"
   | "label";
 
-export type TabViewOptions = { sort: TaskSort; group: TaskGroup };
+export type TaskViewMode = "list" | "grid" | "calendar";
+
+export type TabViewOptions = {
+  sort: TaskSort;
+  group: TaskGroup;
+  view: TaskViewMode;
+};
 export type TaskViewOptions = Record<TaskTab, TabViewOptions>;
 
 /** The fields the sort and group rules read. */
@@ -42,6 +48,8 @@ export type ViewTask = Pick<
 >;
 
 export const TASK_TABS: readonly TaskTab[] = ["today", "all", "completed"];
+
+export const VIEW_MODES: readonly TaskViewMode[] = ["list", "grid", "calendar"];
 
 export const SORT_LABELS: Record<TaskSort, string> = {
   due_date: "Due date",
@@ -77,17 +85,17 @@ export const TAB_VIEW_CONFIG: Record<TaskTab, TabViewConfig> = {
   today: {
     sorts: ["due_date", "priority", "estimated", "title"],
     groups: ["none", "due", "priority", "project", "status", "label"],
-    defaults: { sort: "due_date", group: "none" },
+    defaults: { sort: "due_date", group: "none", view: "list" },
   },
   all: {
     sorts: ["due_date", "priority", "created_at", "estimated", "title"],
     groups: ["none", "due", "priority", "project", "status", "label"],
-    defaults: { sort: "due_date", group: "none" },
+    defaults: { sort: "due_date", group: "none", view: "list" },
   },
   completed: {
     sorts: ["completed_at", "due_date", "priority", "title"],
     groups: ["none", "completed", "priority", "project", "label"],
-    defaults: { sort: "completed_at", group: "none" },
+    defaults: { sort: "completed_at", group: "none", view: "list" },
   },
 };
 
@@ -101,6 +109,10 @@ export function isTaskSort(value: unknown): value is TaskSort {
 
 export function isTaskGroup(value: unknown): value is TaskGroup {
   return typeof value === "string" && Object.hasOwn(GROUP_LABELS, value);
+}
+
+export function isTaskViewMode(value: unknown): value is TaskViewMode {
+  return value === "list" || value === "grid" || value === "calendar";
 }
 
 export function defaultViewOptions(): TaskViewOptions {
@@ -117,7 +129,7 @@ export function defaultViewOptions(): TaskViewOptions {
  */
 export function activeViewOptionCount(
   tab: TaskTab,
-  options: TabViewOptions,
+  options: Pick<TabViewOptions, "sort" | "group">,
   { grouping = true }: { grouping?: boolean } = {},
 ): number {
   const { defaults } = TAB_VIEW_CONFIG[tab];
@@ -415,10 +427,13 @@ export function parseViewOptions(raw: string | null): TaskViewOptions {
     if (typeof stored !== "object" || stored === null) continue;
     const sort: unknown = Reflect.get(stored, "sort");
     const group: unknown = Reflect.get(stored, "group");
+    const view: unknown = Reflect.get(stored, "view");
     const { sorts, groups } = TAB_VIEW_CONFIG[tab];
     if (isTaskSort(sort) && sorts.includes(sort)) options[tab].sort = sort;
     if (isTaskGroup(group) && groups.includes(group))
       options[tab].group = group;
+    // Saved before layouts were remembered: no view, so the default stays.
+    if (isTaskViewMode(view)) options[tab].view = view;
   }
   return options;
 }

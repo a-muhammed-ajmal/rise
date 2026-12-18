@@ -10,6 +10,7 @@ import {
   type TaskGroup,
   type TaskSort,
   type TaskTab,
+  type TaskViewMode,
   type TaskViewOptions,
 } from "@/lib/tasks/view-options";
 
@@ -25,7 +26,7 @@ function persist(options: TaskViewOptions): void {
 }
 
 /**
- * The Tasks page's sort and group choice, remembered per tab on this device —
+ * The Tasks page's sort, group and layout, remembered per tab on this device —
  * the same localStorage approach as the theme. The server render has no
  * storage, so it starts from the defaults and the stored choice applies after
  * mount. Choices a tab does not offer are ignored.
@@ -58,9 +59,15 @@ export function useTaskViewOptions() {
     apply({ ...options, [tab]: { ...options[tab], group } });
   }
 
-  function reset(tab: TaskTab) {
-    apply({ ...options, [tab]: { ...TAB_VIEW_CONFIG[tab].defaults } });
+  function setView(tab: TaskTab, view: TaskViewMode) {
+    apply({ ...options, [tab]: { ...options[tab], view } });
   }
 
-  return { options, setSort, setGroup, reset };
+  /** Back to the tab's default sort and group. The layout is kept: it has its own control. */
+  function reset(tab: TaskTab) {
+    const { sort, group } = TAB_VIEW_CONFIG[tab].defaults;
+    apply({ ...options, [tab]: { ...options[tab], sort, group } });
+  }
+
+  return { options, setSort, setGroup, setView, reset };
 }

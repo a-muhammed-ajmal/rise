@@ -33,6 +33,7 @@ describe("useTaskViewOptions", () => {
     expect(result.current.options.all).toEqual({
       sort: "priority",
       group: "project",
+      view: "list",
     });
     expect(result.current.options.today).toEqual(defaultViewOptions().today);
   });
@@ -44,13 +45,39 @@ describe("useTaskViewOptions", () => {
     expect(result.current.options.today).toEqual({
       sort: "priority",
       group: "none",
+      view: "list",
     });
     expect(result.current.options.all).toEqual({
       sort: "due_date",
       group: "due",
+      view: "list",
     });
-    expect(stored().today).toEqual({ sort: "priority", group: "none" });
-    expect(stored().all).toEqual({ sort: "due_date", group: "due" });
+    expect(stored().today).toEqual({
+      sort: "priority",
+      group: "none",
+      view: "list",
+    });
+    expect(stored().all).toEqual({ sort: "due_date", group: "due", view: "list" });
+  });
+
+  it("remembers the layout for each tab", () => {
+    const { result } = renderHook(() => useTaskViewOptions());
+    act(() => result.current.setView("all", "grid"));
+    act(() => result.current.setView("completed", "calendar"));
+    expect(result.current.options.today.view).toBe("list");
+    expect(result.current.options.all.view).toBe("grid");
+    expect(result.current.options.completed.view).toBe("calendar");
+    expect(stored().all.view).toBe("grid");
+    expect(stored().completed.view).toBe("calendar");
+  });
+
+  it("restores a stored layout after mount", () => {
+    window.localStorage.setItem(
+      VIEW_OPTIONS_STORAGE_KEY,
+      JSON.stringify({ today: { sort: "due_date", group: "none", view: "grid" } }),
+    );
+    const { result } = renderHook(() => useTaskViewOptions());
+    expect(result.current.options.today.view).toBe("grid");
   });
 
   it("ignores a choice the tab does not offer", () => {
@@ -65,14 +92,21 @@ describe("useTaskViewOptions", () => {
     const { result } = renderHook(() => useTaskViewOptions());
     act(() => result.current.setSort("completed", "title"));
     act(() => result.current.setGroup("completed", "project"));
+    act(() => result.current.setView("completed", "grid"));
     act(() => result.current.setSort("all", "priority"));
     act(() => result.current.reset("completed"));
+    // Reset is for sort and group; the layout has its own control and stays.
     expect(result.current.options.completed).toEqual({
       sort: "completed_at",
       group: "none",
+      view: "grid",
     });
     expect(result.current.options.all.sort).toBe("priority");
-    expect(stored().completed).toEqual({ sort: "completed_at", group: "none" });
+    expect(stored().completed).toEqual({
+      sort: "completed_at",
+      group: "none",
+      view: "grid",
+    });
   });
 
   it("keeps working when storage is blocked", () => {

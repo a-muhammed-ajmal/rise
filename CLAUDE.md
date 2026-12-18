@@ -342,15 +342,16 @@ lib/
                             open debts, standing budgets and only the expenses inside their periods (paged)
   hooks/
     use-tasks.ts            Task CRUD with Supabase Realtime subscription; DB sort: starred → due_date → due_time NULLS LAST → created_at.
-                            Optional server snapshot — used for the first run of its own view only
+                            Optional server snapshot — used for the first run of its own view only.
+                            Done tab pages 50 at a time (loadMore / hasMore); restoreTasks() backs Undo
     use-projects.ts         Project CRUD with Supabase Realtime subscription; optional server snapshot
     use-push-subscription.ts Push notification subscription management
     use-payment-methods.ts  Wallet balance state and CRUD operations; optional server snapshot
     use-is-desktop.ts       Returns true when viewport ≥ 768px (md breakpoint); SSR-safe
     use-categories.ts       Finance category state and CRUD; optional server snapshot; majors first (sortCategories)
     use-theme.tsx           Dark/light mode toggle; persists to localStorage
-    use-task-view-options.ts Tasks page sort + group per tab (Today / All / Done); persists to localStorage,
-                            ignores a stored choice the tab does not offer
+    use-task-view-options.ts Tasks page sort + group + layout (list / grid / calendar) per tab (Today / All / Done);
+                            persists to localStorage, ignores a stored choice the tab does not offer; Reset keeps the layout
   supabase/
     client.ts               Client-side client initializations for browser interactions
     server.ts               Server-side isolated client handlers
@@ -375,6 +376,8 @@ lib/
   home.ts                   Home helpers: splitTodayTasks() (Overdue / Due today), lastContactLabel(), goalTargetLabel()
   tasks/view-options.ts     Tasks page: TAB_VIEW_CONFIG (sorts/groups each tab offers + defaults), sortTasks(),
                             groupTasks() (fixed section order, Dubai dates), countOverdue(), parseViewOptions()
+  tasks/complete-with-undo.ts completeWithUndo() — every "mark complete" (Tasks, Home, Projects, popup): 6 s toast with
+                            an Undo that restores each task's earlier status; statusBeforeComplete()
   wellness/streak.ts        habitStreak() — consecutive completed scheduled days back from yesterday, Dubai dates;
                             used by Home and the Wellness page, which both load STREAK_WINDOW_DAYS (30) of logs,
                             so a longer streak reads "30+"

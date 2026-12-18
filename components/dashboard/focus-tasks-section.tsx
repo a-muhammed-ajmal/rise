@@ -11,6 +11,7 @@ import { TaskCard } from "@/components/productivity/task-card";
 
 import { useTodayData } from "@/components/dashboard/today-data-provider";
 import { todayISO } from "@/lib/format";
+import { completeWithUndo } from "@/lib/tasks/complete-with-undo";
 
 import { toast } from "sonner";
 import type { Task } from "@/lib/types/database";
@@ -26,7 +27,7 @@ const MAX_FOCUS_TASKS = 3;
 
 export function FocusTasksSection() {
   const {
-    tasks: { tasks, loading, createTask, completeTask, refresh },
+    tasks: { tasks, loading, createTask, completeTask, restoreTasks, refresh },
     projects: { projects },
   } = useTodayData();
   // Snapshot, not an id looked up in `tasks`: unfocusing or rescheduling a task
@@ -50,6 +51,18 @@ export function FocusTasksSection() {
   const openDetail = useCallback((task: Task) => {
     setDetailTask(task);
   }, []);
+
+  const handleComplete = useCallback(
+    (id: string) => {
+      void completeWithUndo({
+        ids: [id],
+        tasks: safeTasks,
+        complete: ([taskId]) => completeTask(taskId),
+        restore: restoreTasks,
+      });
+    },
+    [safeTasks, completeTask, restoreTasks],
+  );
 
   const handleCreateTask = useCallback(
     async (data: Parameters<typeof createTask>[0]) => {
@@ -105,7 +118,7 @@ export function FocusTasksSection() {
             <TaskCard
               key={task.id}
               task={task}
-              onComplete={completeTask}
+              onComplete={handleComplete}
               onOpenDetail={openDetail}
               projectName={task.project_id ? projectNameById.get(task.project_id) ?? null : null}
               view="list"

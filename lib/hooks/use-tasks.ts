@@ -3,10 +3,17 @@
 import { useState, useEffect, useCallback, useId, useRef } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { currentUserId } from '@/lib/supabase/current-user'
-import type { Task } from '@/lib/types/database'
+import type { Task, TaskStatus } from '@/lib/types/database'
 import { todayISO } from '@/lib/format'
-import { loadTasks, type TaskFilter, type TaskSnapshotData } from '@/lib/data/tasks'
+import {
+  COMPLETED_PAGE_SIZE,
+  loadCompletedTasks,
+  loadTasks,
+  type TaskFilter,
+  type TaskSnapshotData,
+} from '@/lib/data/tasks'
 import { isFreshSnapshot, type ServerSnapshot } from '@/lib/data/snapshot'
+import type { RestoreEntry } from '@/lib/tasks/complete-with-undo'
 
 export type { TaskFilter } from '@/lib/data/tasks'
 
@@ -28,10 +35,27 @@ export function useTasks(
   const [loading, setLoading] = useState(!snapshot)
   const snapshotConsumed = useRef(false)
   const channelName = `tasks-${useId().replace(/:/g, '')}`
+  // The Done tab loads the newest completions a page at a time; a refetch
+  // (Realtime, after an edit) reloads every page shown so far.
+  const completedLimit = useRef(COMPLETED_PAGE_SIZE)
+  const [hasMore, setHasMore] = useState(false)
+  const [loadingMore, setLoadingMore] = useState(false)
+  // The filter a response is for: a slow request must not land on another tab.
+  const currentFilter = useRef(filter)
 
   const fetchTasks = useCallback(async () => {
     try {
-      setTasks(await loadTasks(createClient(), filter, todayISO(), projectId))
+      if (filter === 'completed') {
+        const page = await loadCompletedTasks(createClient(), completedLimit.current)
+        if (currentFilter.current !== filter) return
+        setTasks(page.tasks)
+        setHasMore(page.hasMore)
+      } else {
+        const rows = await loadTasks(createClient(), filter, todayISO(), projectId)
+        if (currentFilter.current !== filter) return
+        setTasks(rows)
+        setHasMore(false)
+      }
     } catch (error) {
       console.error('[use-tasks] fetch error:', error)
     } finally {
@@ -46,6 +70,8 @@ export function useTasks(
       snapshot.data.projectId === (projectId ?? null) &&
       isFreshSnapshot(snapshot)
     snapshotConsumed.current = true
+    currentFilter.current = filter
+    completedLimit.current = COMPLETED_PAGE_SIZE
     if (!useSnapshot) fetchTasks()
 
     const supabase = createClient()
@@ -120,6 +146,44 @@ export function useTasks(
       .eq('id', id)
     if (error) throw new Error(error.message)
     await fetchTasks()
+  }
+
+  /**
+   * Undoes a completion: each task gets back the open status it had and loses
+   * its completion time. One update per status, since a bulk completion can
+   * span several.
+   */
+  async function restoreTasks(entries: RestoreEntry[]) {
+    if (entries.length === 0) return
+    const supabase = createClient()
+    const byStatus = new Map<TaskStatus, string[]>()
+    for (const { id, status } of entries) {
+      byStatus.set(status, [...(byStatus.get(status) ?? []), id])
+    }
+    for (const [status, ids] of byStatus) {
+      const { error } = await supabase
+        .from('tasks')
+        .update({ status, completed_at: null })
+        .in('id', ids)
+      if (error) throw new Error(error.message)
+    }
+    await fetchTasks()
+  }
+
+  /** The Done tab's next page. Throws on a failed load so the view can say so. */
+  async function loadMore() {
+    if (filter !== 'completed') return
+    const next = completedLimit.current + COMPLETED_PAGE_SIZE
+    setLoadingMore(true)
+    try {
+      const page = await loadCompletedTasks(createClient(), next)
+      if (currentFilter.current !== 'completed') return
+      completedLimit.current = next
+      setTasks(page.tasks)
+      setHasMore(page.hasMore)
+    } finally {
+      setLoadingMore(false)
+    }
   }
 
   async function toggleFocus(id: string) {
@@ -224,6 +288,7 @@ export function useTasks(
     updateTask,
     completeTask,
     reopenTask,
+    restoreTasks,
     toggleFocus,
     deleteTask,
     duplicateTask,
@@ -231,6 +296,9 @@ export function useTasks(
     bulkDelete,
     bulkUpdatePriority,
     starTask,
+    hasMore,
+    loadingMore,
+    loadMore,
     refresh: fetchTasks,
   }
 }

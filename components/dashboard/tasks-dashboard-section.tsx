@@ -12,6 +12,7 @@ import { TaskCard } from "@/components/productivity/task-card";
 import { useTodayData } from "@/components/dashboard/today-data-provider";
 import { todayISO } from "@/lib/format";
 import { splitTodayTasks } from "@/lib/home";
+import { completeWithUndo } from "@/lib/tasks/complete-with-undo";
 
 import { toast } from "sonner";
 import type { Task } from "@/lib/types/database";
@@ -34,6 +35,7 @@ export function TasksDashboardSection() {
       createTask,
       updateTask,
       completeTask,
+      restoreTasks,
       deleteTask,
       duplicateTask,
       refresh,
@@ -55,10 +57,22 @@ export function TasksDashboardSection() {
     setDetailTask(task);
   }, []);
 
+  const handleComplete = useCallback(
+    (id: string) => {
+      void completeWithUndo({
+        ids: [id],
+        tasks: safeTasks,
+        complete: ([taskId]) => completeTask(taskId),
+        restore: restoreTasks,
+      });
+    },
+    [safeTasks, completeTask, restoreTasks],
+  );
+
   const getTaskCardProps = useCallback(
     (task: Task) => ({
       task,
-      onComplete: completeTask,
+      onComplete: handleComplete,
       onUpdate: updateTask,
       onDelete: deleteTask,
       onDuplicate: duplicateTask,
@@ -66,7 +80,7 @@ export function TasksDashboardSection() {
       projectName: task.project_id ? projectNameById.get(task.project_id) ?? null : null,
       showMenu: false,
     }),
-    [completeTask, updateTask, deleteTask, duplicateTask, openDetail, projectNameById],
+    [handleComplete, updateTask, deleteTask, duplicateTask, openDetail, projectNameById],
   );
 
   // Focus tasks have their own card; the rest split into Overdue, then Due

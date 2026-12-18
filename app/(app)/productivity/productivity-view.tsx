@@ -19,7 +19,9 @@ import {
   isTaskTab,
   sortTasks,
   type TaskTab,
+  type TaskViewMode,
 } from "@/lib/tasks/view-options";
+import { completeWithUndo } from "@/lib/tasks/complete-with-undo";
 import { TaskCard } from "@/components/productivity/task-card";
 import { TaskPopup } from "@/components/productivity/task-popup";
 import { TaskToolbar } from "@/components/productivity/task-toolbar";
@@ -59,9 +61,11 @@ import { cn } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
 import type { Project, Task } from "@/lib/types/database";
 
-type ViewMode = "list" | "grid" | "calendar";
-
-const VIEW_MODES: Array<{ mode: ViewMode; icon: ReactNode; label: string }> = [
+const VIEW_MODE_BUTTONS: Array<{
+  mode: TaskViewMode;
+  icon: ReactNode;
+  label: string;
+}> = [
   {
     mode: "list",
     icon: <List className="w-4 h-4" aria-hidden="true" />,
@@ -135,10 +139,10 @@ export function ProductivityView({
   initial: ProductivityInitial;
 }) {
   const [filter, setFilter] = useState<TaskTab>("today");
-  const [view, setView] = useState<ViewMode>("list");
-  const { options, setSort, setGroup, reset } = useTaskViewOptions();
+  const { options, setSort, setGroup, setView, reset } = useTaskViewOptions();
   const tabConfig = TAB_VIEW_CONFIG[filter];
-  const { sort: sortBy, group: groupBy } = options[filter];
+  // Sort, group and layout are remembered per tab.
+  const { sort: sortBy, group: groupBy, view } = options[filter];
   // The calendar lays tasks out by day, so grouping has nothing to act on there.
   const groupingApplies = view !== "calendar";
   const effectiveGroup = groupingApplies ? groupBy : "none";
@@ -167,12 +171,16 @@ export function ProductivityView({
     updateTask,
     completeTask,
     reopenTask,
+    restoreTasks,
     deleteTask,
     duplicateTask,
     bulkComplete,
     bulkDelete,
     bulkUpdatePriority,
     starTask,
+    hasMore,
+    loadingMore,
+    loadMore,
     refresh,
   } = useTasks(filter, undefined, initial.tasks);
 
@@ -243,6 +251,17 @@ export function ProductivityView({
       );
   }, [filter, initial.completedFocus]);
 
+  // Completing or restoring a focus task moves the progress bar; the list
+  // refetch does not recount it.
+  function recountFocus() {
+    if (filter !== "today") return;
+    countCompletedFocus(createClient(), todayISO())
+      .then(setCompletedFocusCount)
+      .catch((error) =>
+        console.error("[productivity] focus count failed:", error),
+      );
+  }
+
   // ── View helpers ───────────────────────────────────────────────────────────
   function exitBulkMode() {
     setBulkMode(false);
@@ -254,20 +273,30 @@ export function ProductivityView({
     exitBulkMode();
   }
 
-  function changeView(next: ViewMode) {
-    setView(next);
+  async function handleLoadMore() {
+    try {
+      await loadMore();
+    } catch (error) {
+      console.error("[productivity] load more failed:", error);
+      toast.error("Couldn't load more tasks. Please try again.");
+    }
+  }
+
+  function changeView(next: TaskViewMode) {
+    setView(filter, next);
     // Calendar cards cannot be selected, so a selection would be invisible there.
     if (next === "calendar") exitBulkMode();
   }
 
   // ── Single-task actions ────────────────────────────────────────────────────
   async function handleComplete(id: string) {
-    try {
-      await completeTask(id);
-    } catch (error) {
-      console.error("[productivity] complete failed:", error);
-      toast.error("Couldn't complete the task. Please try again.");
-    }
+    await completeWithUndo({
+      ids: [id],
+      tasks,
+      complete: ([taskId]) => completeTask(taskId),
+      restore: restoreTasks,
+      onChange: recountFocus,
+    });
   }
 
   async function handleReopen(id: string) {
@@ -296,15 +325,14 @@ export function ProductivityView({
   }
 
   async function handleBulkComplete() {
-    const count = selectedIds.size;
-    try {
-      await bulkComplete(Array.from(selectedIds));
-      setSelectedIds(new Set());
-      toast.success(`${count} task${count !== 1 ? "s" : ""} completed`);
-    } catch (error) {
-      console.error("[productivity] bulk complete failed:", error);
-      toast.error("Couldn't complete the selected tasks. Please try again.");
-    }
+    const done = await completeWithUndo({
+      ids: Array.from(selectedIds),
+      tasks,
+      complete: bulkComplete,
+      restore: restoreTasks,
+      onChange: recountFocus,
+    });
+    if (done) setSelectedIds(new Set());
   }
 
   async function handleBulkDelete() {
@@ -446,7 +474,7 @@ export function ProductivityView({
             aria-label="Layout"
             className="flex items-center rounded-lg border border-border overflow-hidden shrink-0"
           >
-            {VIEW_MODES.map(({ mode, icon, label }) => (
+            {VIEW_MODE_BUTTONS.map(({ mode, icon, label }) => (
               <button
                 key={mode}
                 type="button"
@@ -772,9 +800,30 @@ export function ProductivityView({
             </section>
           ))}
 
-          <p className="text-xs text-center text-muted-foreground pt-2">
-            {tasks.length} task{tasks.length !== 1 ? "s" : ""}
+          {!(filter === "completed" && hasMore) && (
+            <p className="text-xs text-center text-muted-foreground pt-2">
+              {tasks.length} task{tasks.length !== 1 ? "s" : ""}
+            </p>
+          )}
+        </div>
+      )}
+
+      {/* Done loads the newest completions a page at a time */}
+      {filter === "completed" && hasMore && !loading && tasks.length > 0 && (
+        <div className="flex flex-col items-center gap-2 pt-1">
+          <p className="text-xs text-muted-foreground" aria-live="polite">
+            Showing the {tasks.length} most recently completed tasks
           </p>
+          <Button
+            variant="outline"
+            onClick={handleLoadMore}
+            disabled={loadingMore}
+          >
+            {loadingMore && (
+              <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+            )}
+            {loadingMore ? "Loading…" : "Load more"}
+          </Button>
         </div>
       )}
 

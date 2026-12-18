@@ -11,6 +11,7 @@ import {
   isTaskGroup,
   isTaskSort,
   isTaskTab,
+  isTaskViewMode,
   parseViewOptions,
   serializeViewOptions,
   sortTasks,
@@ -55,14 +56,17 @@ describe("tab configuration", () => {
     expect(TAB_VIEW_CONFIG.today.defaults).toEqual({
       sort: "due_date",
       group: "none",
+      view: "list",
     });
     expect(TAB_VIEW_CONFIG.all.defaults).toEqual({
       sort: "due_date",
       group: "none",
+      view: "list",
     });
     expect(TAB_VIEW_CONFIG.completed.defaults).toEqual({
       sort: "completed_at",
       group: "none",
+      view: "list",
     });
   });
 
@@ -87,6 +91,15 @@ describe("tab configuration", () => {
 });
 
 describe("type guards", () => {
+  it("accepts the three layouts and nothing else", () => {
+    for (const v of ["list", "grid", "calendar"]) {
+      expect(isTaskViewMode(v)).toBe(true);
+    }
+    for (const v of ["board", "List", "", null, undefined, 1, {}]) {
+      expect(isTaskViewMode(v)).toBe(false);
+    }
+  });
+
   it("accepts known values and rejects others", () => {
     expect(isTaskTab("today")).toBe(true);
     expect(isTaskTab("project")).toBe(false);
@@ -477,9 +490,23 @@ describe("parseViewOptions / serializeViewOptions", () => {
 
   it("round-trips valid choices per tab", () => {
     const options = defaultViewOptions();
-    options.today = { sort: "priority", group: "due" };
-    options.completed = { sort: "title", group: "project" };
+    options.today = { sort: "priority", group: "due", view: "grid" };
+    options.completed = { sort: "title", group: "project", view: "calendar" };
     expect(parseViewOptions(serializeViewOptions(options))).toEqual(options);
+  });
+
+  it("keeps sort and group saved before layouts were remembered, defaulting to list", () => {
+    const parsed = parseViewOptions(
+      JSON.stringify({ all: { sort: "priority", group: "label" } }),
+    );
+    expect(parsed.all).toEqual({ sort: "priority", group: "label", view: "list" });
+  });
+
+  it("drops an unknown layout and keeps the rest of the tab", () => {
+    const parsed = parseViewOptions(
+      JSON.stringify({ today: { sort: "title", group: "none", view: "board" } }),
+    );
+    expect(parsed.today).toEqual({ sort: "title", group: "none", view: "list" });
   });
 
   it("drops a choice the tab does not offer, keeping the valid half", () => {
@@ -490,8 +517,16 @@ describe("parseViewOptions / serializeViewOptions", () => {
         all: "broken",
       }),
     );
-    expect(parsed.today).toEqual({ sort: "due_date", group: "priority" });
-    expect(parsed.completed).toEqual({ sort: "completed_at", group: "none" });
+    expect(parsed.today).toEqual({
+      sort: "due_date",
+      group: "priority",
+      view: "list",
+    });
+    expect(parsed.completed).toEqual({
+      sort: "completed_at",
+      group: "none",
+      view: "list",
+    });
     expect(parsed.all).toEqual(TAB_VIEW_CONFIG.all.defaults);
   });
 });

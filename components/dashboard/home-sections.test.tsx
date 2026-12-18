@@ -109,6 +109,7 @@ function withTasks(tasks: Task[], loading = false) {
       createTask: vi.fn(),
       updateTask: vi.fn(),
       completeTask: vi.fn(),
+      restoreTasks: vi.fn(),
       deleteTask: vi.fn(),
       duplicateTask: vi.fn(),
       refresh: vi.fn(),
