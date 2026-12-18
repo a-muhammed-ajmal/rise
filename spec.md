@@ -8,12 +8,12 @@ Living specification for the RISE codebase. Describes what is currently implemen
 
 | Metric | Value |
 | --- | --- |
-| Test count | 1346 passing across 65 test files |
-| Line coverage | 95.80% on `lib/**` |
+| Test count | 1472 passing across 74 test files |
+| Line coverage | 96.17% on `lib/**` |
 | Migrations | 27 files (001–023 plus 4 timestamped migrations: 3 hardening, 1 `avatars` bucket) |
 | DB tables | 32 (RLS enabled on all) |
 | AI tools | 65 AUTO + 17 REVERSIBLE + 9 APPROVAL = 91 total |
-| Last feature shipped | Phase 32 — Budgets as settings: standing monthly limits per category that never expire, a clearer Budget tab with a summary and per-day allowance, and one Budget settings dialog to edit them any time (2026-11-20) |
+| Last feature shipped | Phase 36 — Task card and Tasks page fixes: Done tasks reopen instead of re-completing, per-tab sort and group remembered on the device, an overdue count on Today, and list and grid views that fit a 375px phone (2026-12-18) |
 
 _Update this table each time a phase completes or metrics change._
 
