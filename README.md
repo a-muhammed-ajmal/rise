@@ -127,7 +127,7 @@ Not scheduled through `pg_cron`: set the cadence under
 | Auth | Google OAuth via Supabase; single-user gate via `ALLOWED_USER_EMAIL` |
 | PWA | Service worker (`sw.js`) + Web Push via Supabase Edge Function (Deno, SubtleCrypto VAPID) |
 | Charts | Recharts |
-| Testing | Vitest 4 + Testing Library (1497 tests, 96.27% line coverage) + Playwright |
+| Testing | Vitest 4 + Testing Library (1500 tests, 96.27% line coverage) + Playwright |
 | Hosting | Vercel (Fluid Compute) |
 
 ---
@@ -520,7 +520,7 @@ curl -s https://<your-app>/api/mcp \
 
 | Metric | Value |
 | --- | --- |
-| Test count | 1497 passing across 75 test files |
+| Test count | 1500 passing across 75 test files |
 | Line coverage | 96.27% on `lib/**` |
 | DB tables | 32 (RLS enabled on all) |
 | AI tools | 91 (65 AUTO + 17 REVERSIBLE + 9 APPROVAL) |

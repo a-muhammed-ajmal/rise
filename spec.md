@@ -8,7 +8,7 @@ Living specification for the RISE codebase. Describes what is currently implemen
 
 | Metric | Value |
 | --- | --- |
-| Test count | 1497 passing across 75 test files |
+| Test count | 1500 passing across 75 test files |
 | Line coverage | 96.27% on `lib/**` |
 | Migrations | 27 files (001–023 plus 4 timestamped migrations: 3 hardening, 1 `avatars` bucket) |
 | DB tables | 32 (RLS enabled on all) |
