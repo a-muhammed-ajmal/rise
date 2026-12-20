@@ -589,10 +589,11 @@ export async function POST(request: Request) {
         }
         const chat = genai.chats.create({
           model: GEMINI_MODEL,
+          // No thinkingConfig: Gemini 3+ replaced thinkingBudget with levels, and
+          // the levels differ per model. Flash-Lite already defaults to minimal.
           config: {
             systemInstruction: systemPrompt,
             tools: [{ functionDeclarations: ALL_TOOLS }],
-            thinkingConfig: { thinkingBudget: 0 },
           },
           history: await toGeminiHistory(history),
         });

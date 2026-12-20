@@ -21,7 +21,7 @@ _Update this table each time a phase completes or metrics change._
 
 ## Objective
 
-RISE is a single-user personal operating system that replaces Todoist, a finance app, a habit tracker, a journal, a CRM, and a knowledge base in one app. The distinguishing feature is an AI assistant powered by Google Gemini 2.5 Flash (`gemini-2.5-flash` via `@google/genai`) that can *read all user data* and *execute real actions* inside the system — creating tasks, logging expenses, logging habits, searching notes — via a three-tier tool system: automatic operations, recoverable soft deletes, and approval-only irreversible or bulk actions.
+RISE is a single-user personal operating system that replaces Todoist, a finance app, a habit tracker, a journal, a CRM, and a knowledge base in one app. The distinguishing feature is an AI assistant powered by Google Gemini 3.5 Flash-Lite (`gemini-3.5-flash-lite` via `@google/genai`) that can *read all user data* and *execute real actions* inside the system — creating tasks, logging expenses, logging habits, searching notes — via a three-tier tool system: automatic operations, recoverable soft deletes, and approval-only irreversible or bulk actions.
 
 Built for one person (UAE-based): AED currency, DD/MM/YYYY dates, 12-hour time.
 
@@ -34,7 +34,7 @@ Built for one person (UAE-based): AED currency, DD/MM/YYYY dates, 12-hour time.
 | Framework | Next.js 16.3.5 (App Router) — `proxy.ts` replaces `middleware.ts` at the project root |
 | Language | TypeScript strict — no `any`, no type assertions |
 | Styling | Tailwind CSS v4 + shadcn/ui built on `@base-ui/react` |
-| AI provider | Google Gemini 2.5 Flash (`@google/genai ^2.10.0`) — function calling via `FunctionDeclaration` / `Type.*` schema format |
+| AI provider | Google Gemini 3.5 Flash-Lite (`@google/genai ^2.10.0`) — function calling via `FunctionDeclaration` / `Type.*` schema format |
 | Memory / embeddings | Voyage AI (`voyage-3`, 1024-dim) via REST; pgvector cosine similarity in Supabase |
 | Database | Supabase (Postgres + pgvector + RLS). All tables enforce `user_id = auth.uid()` |
 | Auth | Google OAuth via Supabase; single allowed email enforced in `proxy.ts` via `ALLOWED_USER_EMAIL` |
@@ -117,7 +117,7 @@ SSE events:
 
 Second leg for approved tools: same endpoint with the signed `approvalToken`, returns `Response.json({ type: "tool_result", result })`. Tokens are user-bound, expire after two minutes, and are consumed once in Postgres.
 
-**Gemini streaming internals:** The route establishes a stateful Gemini chat session via `GoogleGenAI`, using the model id from `lib/ai/models.ts` (`GEMINI_MODEL` env override, default `gemini-2.5-flash`). Each streamed chunk yields `.candidates[0].content.parts[]`. Text parts emit `{ type: "text" }` SSE events; function-call parts accumulate and are processed after the turn's stream ends. Tool results go back to the model as `functionResponse` parts in the next `sendMessageStream`, and the loop repeats, so the model can chain steps (look a record up, then act on it) until it replies without tool calls. A message is capped at `MAX_TOOL_ROUNDS` (4) rounds and `MAX_TOOL_CALLS_PER_TURN` (8) calls in total (`lib/ai/chat-safety.ts`); exceeding either emits an `error` event. A gated call ends the loop — the stream ends after its `approval_required` events, one per gated call, which the client queues and confirms one at a time.
+**Gemini streaming internals:** The route establishes a stateful Gemini chat session via `GoogleGenAI`, using the model id from `lib/ai/models.ts` (`GEMINI_MODEL` env override, default `gemini-3.5-flash-lite`). Each streamed chunk yields `.candidates[0].content.parts[]`. Text parts emit `{ type: "text" }` SSE events; function-call parts accumulate and are processed after the turn's stream ends. Tool results go back to the model as `functionResponse` parts in the next `sendMessageStream`, and the loop repeats, so the model can chain steps (look a record up, then act on it) until it replies without tool calls. A message is capped at `MAX_TOOL_ROUNDS` (4) rounds and `MAX_TOOL_CALLS_PER_TURN` (8) calls in total (`lib/ai/chat-safety.ts`); exceeding either emits an `error` event. A gated call ends the loop — the stream ends after its `approval_required` events, one per gated call, which the client queues and confirms one at a time.
 
 **Tool results in history:** each `tool_result` carries `context`, a compact summary of what the tool returned (ids and short fields; owner, timestamp and embedding columns dropped; 25 rows and 1,500 characters at most — `lib/ai/chat-history.ts`). The client stores it with the message and sends it back; the route replays it as an `<untrusted-tool-results>` block at the start of the model turn, for the last 5 assistant turns only, so a follow-up such as "delete the second one" can resolve an id. The approval leg returns the same `context`.
 
@@ -248,7 +248,7 @@ All channels scope to `public` schema. RLS ensures only the authenticated user's
 - **Single user**: `proxy.ts` middleware enforces `ALLOWED_USER_EMAIL`; every Supabase table enforces `user_id = auth.uid()` via RLS.
 - **Auth**: Google OAuth via Supabase. `app/(app)/layout.tsx` (server component) redirects unauthenticated sessions to `/login`.
 - **Server-only secrets** — must never reach client components:
-  - `GEMINI_API_KEY` — Google AI (Gemini 2.5 Flash)
+  - `GEMINI_API_KEY` — Google AI (Gemini 3.5 Flash-Lite)
   - `VOYAGE_API_KEY` — Voyage AI embeddings (optional; ILIKE fallback activates when absent)
   - `SUPABASE_SERVICE_ROLE_KEY` — Supabase admin (Edge Function only)
   - `VAPID_PRIVATE_KEY` — Web Push signing key

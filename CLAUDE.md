@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Overview
 
-RISE is a single-user personal AI operating system that consolidates task management, finance tracking, habit logging, goal setting, CRM, and a knowledge base into one application. It utilizes an integrated Gemini-powered assistant (Google Gemini 2.5 Flash) capable of executing verified, state-changing operations across the system.
+RISE is a single-user personal AI operating system that consolidates task management, finance tracking, habit logging, goal setting, CRM, and a knowledge base into one application. It utilizes an integrated Gemini-powered assistant (Google Gemini 3.5 Flash-Lite) capable of executing verified, state-changing operations across the system.
 
 ## Objectives
 
@@ -17,7 +17,7 @@ RISE is a single-user personal AI operating system that consolidates task manage
 
 ## Tech Stack & Core Constraints
 
-- **Core Architecture:** Next.js 16.5.1 (App Router) · TypeScript Strict · Tailwind CSS v4 · shadcn/ui (`@base-ui/react`) · Supabase (Postgres + pgvector + RLS) · Google Gemini 2.5 Flash via `@google/genai` (SSE streaming + function calling) · Vitest + Testing Library · Playwright · Vercel.
+- **Core Architecture:** Next.js 16.5.1 (App Router) · TypeScript Strict · Tailwind CSS v4 · shadcn/ui (`@base-ui/react`) · Supabase (Postgres + pgvector + RLS) · Google Gemini 3.5 Flash-Lite via `@google/genai` (SSE streaming + function calling) · Vitest + Testing Library · Playwright · Vercel.
 - **AI SDKs — Gemini only, and it must stay that way.** `@google/genai` drives
   the chat assistant, the daily digest, and audio transcription. **Do not swap
   any of them to another provider.** Cost is the binding constraint: this is a
@@ -326,7 +326,7 @@ lib/
                             schemas.ts holds the zod primitives used by more than one module
     chat-history.ts         summarizeToolResult() / buildToolHistoryContext() — tool results replayed into history
     memory.ts               Voyage AI (1024-dim pgvector) tracking logic with keyword fallback
-    models.ts               GEMINI_MODEL — the one Gemini model id (chat, digest, transcription); env override
+    models.ts               GEMINI_MODEL — the one Gemini model id (chat, digest, transcription); env override; geminiModelLabel() names it in Settings
     mcp.ts                  MCP registry (read-only by default; optional reversible writes), auth guard, service-role ToolContext
     mcp-schema.ts           Gemini FunctionDeclaration → JSON Schema converter for MCP tools/list
     upload-helpers.ts       File upload parsing and text/audio extraction for chat attachments;

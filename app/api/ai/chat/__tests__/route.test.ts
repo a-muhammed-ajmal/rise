@@ -33,6 +33,7 @@ import { POST } from "../route";
 import { createClient } from "@/lib/supabase/server";
 import { __resetRateLimits } from "@/lib/rate-limit";
 import { signApprovalToken } from "@/lib/ai/approval";
+import { GEMINI_MODEL } from "@/lib/ai/models";
 import {
   MAX_TOOL_CALLS_PER_TURN,
   MAX_TOOL_ROUNDS,
@@ -366,6 +367,19 @@ describe("POST /api/ai/chat", () => {
         mockChatsCreate.mock.calls[0][0].config.systemInstruction;
       expect(prompt).toContain('"Call mum" [P2]');
       expect(prompt).toContain('"Pay rent" [P1, overdue since 20/06/2026]');
+    });
+  });
+
+  describe("model config", () => {
+    it("uses the shared model id and leaves thinking at the model's default", async () => {
+      mockSendMessageStream.mockReturnValueOnce(turn(text("Hi.")));
+
+      await readEvents(await POST(ask("hello")));
+
+      const { model, config } = mockChatsCreate.mock.calls[0][0];
+      expect(model).toBe(GEMINI_MODEL);
+      // thinkingBudget is a Gemini 2.5 setting; newer models use levels.
+      expect(config).not.toHaveProperty("thinkingConfig");
     });
   });
 

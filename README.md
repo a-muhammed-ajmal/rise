@@ -26,7 +26,7 @@ The AI isn't just a chatbot. It can create a task, log an expense, mark a habit 
 | **Goals** | Goal cards with % progress slider, milestone tracking, and journal entries with mood/energy ratings |
 | **CRM** | Contacts with pipeline stages, deal values, interaction logs (call/email/meeting), and follow-up tracking |
 | **Knowledge** | Plain-text notes, document metadata, and links — all searchable by the AI |
-| **AI Assistant** | Gemini 2.5 Flash chat with SSE streaming, pgvector memory, file/image uploads, and 91 executable tools |
+| **AI Assistant** | Gemini 3.5 Flash-Lite chat with SSE streaming, pgvector memory, file/image uploads, and 91 executable tools |
 | **Analytics** | Recharts dashboards aggregating cross-module data — finance has Monthly / Daily view toggle |
 
 ---
@@ -79,7 +79,7 @@ The tiers split on **MCP reach, not the in-app gate** — REVERSIBLE and APPROVA
 At **11:59 PM Dubai time** every day, a Vercel cron job fires `POST /api/ai/daily-digest`. The route:
 
 1. Fetches the day's completed tasks, habit logs, transactions, pending tasks, and active goals via the Supabase service-role client
-2. Calls Gemini 2.5 Flash to generate a structured markdown digest (wins, finance, goals pulse, upcoming tasks, one insight)
+2. Calls Gemini 3.5 Flash-Lite to generate a structured markdown digest (wins, finance, goals pulse, upcoming tasks, one insight)
 3. Saves the result as a note tagged `daily-digest` in the Knowledge module (inserted, or updated in place if the day's digest already exists)
 
 `CRON_SECRET` is required — the route authenticates on `Authorization: Bearer $CRON_SECRET` only, and returns `503` when the secret is missing. The `x-vercel-cron` header is never accepted as proof of a cron run: it is caller-controlled, so trusting it would let anyone trigger service-role reads and Gemini spend.
@@ -121,7 +121,7 @@ Not scheduled through `pg_cron`: set the cadence under
 | Framework | Next.js 16.5.1 (App Router) |
 | Language | TypeScript strict — no `any`, no type assertions |
 | Styling | Tailwind CSS v4 + shadcn/ui (`@base-ui/react`) + Lucide icons |
-| AI | Google Gemini 2.5 Flash via `@google/genai` (SSE streaming + function calling) |
+| AI | Google Gemini 3.5 Flash-Lite via `@google/genai` (SSE streaming + function calling) |
 | Embeddings | Voyage AI `voyage-3` (1024-dim pgvector) — keyword ILIKE fallback when key absent |
 | Database | Supabase — Postgres + pgvector + Row Level Security (32 tables) |
 | Auth | Google OAuth via Supabase; single-user gate via `ALLOWED_USER_EMAIL` |

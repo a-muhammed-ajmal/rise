@@ -11,10 +11,10 @@ describe("GEMINI_MODEL", () => {
     vi.unstubAllEnvs();
   });
 
-  it("defaults to gemini-2.5-flash when no override is set", async () => {
+  it("defaults to gemini-3.5-flash-lite when no override is set", async () => {
     vi.stubEnv("GEMINI_MODEL", "");
     const { GEMINI_MODEL, DEFAULT_GEMINI_MODEL } = await loadModels();
-    expect(DEFAULT_GEMINI_MODEL).toBe("gemini-2.5-flash");
+    expect(DEFAULT_GEMINI_MODEL).toBe("gemini-3.5-flash-lite");
     expect(GEMINI_MODEL).toBe(DEFAULT_GEMINI_MODEL);
   });
 
@@ -28,5 +28,23 @@ describe("GEMINI_MODEL", () => {
     vi.stubEnv("GEMINI_MODEL", "   ");
     const { GEMINI_MODEL, DEFAULT_GEMINI_MODEL } = await loadModels();
     expect(GEMINI_MODEL).toBe(DEFAULT_GEMINI_MODEL);
+  });
+});
+
+describe("geminiModelLabel", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("names the default model", async () => {
+    vi.stubEnv("GEMINI_MODEL", "");
+    const { geminiModelLabel } = await loadModels();
+    expect(geminiModelLabel()).toBe("Gemini 3.5 Flash-Lite");
+  });
+
+  it("names the model set by the override", async () => {
+    vi.stubEnv("GEMINI_MODEL", "gemini-3.8-flash");
+    const { geminiModelLabel } = await loadModels();
+    expect(geminiModelLabel()).toBe("Gemini 3.8 Flash");
   });
 });

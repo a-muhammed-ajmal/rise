@@ -57,7 +57,13 @@ const MODULES = [
 
 // Push-notification state stays client-only: it reads the browser's
 // Notification permission and service-worker subscription.
-export function SettingsView({ initial }: { initial: ServerSnapshot<ProfileData> | null }) {
+export function SettingsView({
+  initial,
+  aiModel,
+}: {
+  initial: ServerSnapshot<ProfileData> | null;
+  aiModel: string;
+}) {
   const { theme, toggle } = useTheme();
   const router = useRouter();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -507,7 +513,7 @@ export function SettingsView({ initial }: { initial: ServerSnapshot<ProfileData>
           </div>
           <div className="flex justify-between items-center">
             <span className="text-sm text-muted-foreground">AI Model</span>
-            <span className="text-sm font-medium">Gemini 2.5 Flash</span>
+            <span className="text-sm font-medium">{aiModel}</span>
           </div>
           <div className="flex justify-between items-center">
             <span className="text-sm text-muted-foreground">Database</span>
@@ -518,7 +524,7 @@ export function SettingsView({ initial }: { initial: ServerSnapshot<ProfileData>
             <span className="text-sm font-medium">Vercel</span>
           </div>
           <p className="text-xs text-muted-foreground pt-1 border-t border-border">
-            RISE is a single-user personal operating system. Your data is private, stored in your own Supabase project, and never shared.
+            RISE is a single-user personal operating system. Your data is stored in your own Supabase project. What the assistant works with is sent to Google Gemini.
           </p>
         </CardContent>
       </Card>
