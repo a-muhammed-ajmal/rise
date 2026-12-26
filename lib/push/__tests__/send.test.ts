@@ -4,7 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const { sendNotification, FakeWebPushError } = vi.hoisted(() => ({
   sendNotification: vi.fn(),
   FakeWebPushError: class extends Error {
-    constructor(readonly statusCode: number) {
+    constructor(
+      readonly statusCode: number,
+      readonly body = "",
+    ) {
       super("Received unexpected response code");
     }
   },
@@ -42,12 +45,28 @@ describe("sendPush", () => {
     await expect(send()).resolves.toEqual({ status: "gone", httpStatus: statusCode });
   });
 
-  it("keeps the device on any other refusal", async () => {
-    sendNotification.mockRejectedValue(new FakeWebPushError(403));
+  it("treats a device registered with another key as gone", async () => {
+    sendNotification.mockRejectedValue(
+      new FakeWebPushError(
+        403,
+        "the VAPID credentials in the authorization header do not correspond to the credentials used to create the subscriptions.\n",
+      ),
+    );
+    await expect(send()).resolves.toEqual({ status: "gone", httpStatus: 403 });
+  });
+
+  it("keeps the device when the server itself is refused, and says why", async () => {
+    sendNotification.mockRejectedValue(new FakeWebPushError(403, "invalid JWT provided\n"));
     await expect(send()).resolves.toEqual({
       status: "failed",
       httpStatus: 403,
-      reason: "HTTP 403",
+      reason: "HTTP 403 invalid JWT provided",
+    });
+    sendNotification.mockRejectedValue(new FakeWebPushError(503));
+    await expect(send()).resolves.toEqual({
+      status: "failed",
+      httpStatus: 503,
+      reason: "HTTP 503",
     });
   });
 

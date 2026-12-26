@@ -5,6 +5,11 @@ import { createClient } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
 
+// Google can call a device gone in the moment after it registered, which is
+// when the first test is sent. Believed at once, that would silence a phone
+// that had just been turned on, so it has to say so twice.
+const RECHECK_MS = 1500;
+
 const TestBody = z.object({ endpoint: z.string().url().max(2000) });
 
 // Sends one sample reminder to the device that asked (Settings →
@@ -52,17 +57,23 @@ export async function POST(request: Request): Promise<Response> {
   );
   if (!subscription) return notRegistered;
 
-  const outcome = await sendPush(
-    subscription,
-    {
-      title: "Test reminder",
-      body: "Your RISE reminders look and sound like this.",
-      url: "/settings",
-      tag: "rise-test",
-      timestamp: Date.now(),
-    },
-    { vapid },
-  );
+  const send = () =>
+    sendPush(
+      subscription,
+      {
+        title: "Test reminder",
+        body: "Your RISE reminders look and sound like this.",
+        url: "/settings",
+        tag: "rise-test",
+        timestamp: Date.now(),
+      },
+      { vapid },
+    );
+  let outcome = await send();
+  if (outcome.status === "gone") {
+    await new Promise((resolve) => setTimeout(resolve, RECHECK_MS));
+    outcome = await send();
+  }
   if (outcome.status === "sent") return Response.json({ success: true });
 
   if (outcome.status === "gone") {

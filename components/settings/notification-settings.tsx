@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import {
   AlertTriangle,
@@ -8,20 +8,20 @@ import {
   BellOff,
   CheckCircle2,
   CheckSquare,
-  ChevronDown,
   DollarSign,
   Heart,
   Loader2,
   Send,
-  Smartphone,
   Users,
   type LucideIcon,
 } from "lucide-react";
+import { PhoneSetup } from "@/components/settings/phone-setup";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
 import { display12h, formatRelativeDate, toDubaiDateTime } from "@/lib/format";
 import { usePushSubscription } from "@/lib/hooks/use-push-subscription";
+import { isAndroid, isInstalledApp } from "@/lib/push/client";
 import type { PushReminderType, SchedulerState } from "@/lib/push/types";
 import { cn } from "@/lib/utils";
 
@@ -128,102 +128,6 @@ function SchedulerLine({ scheduler }: { scheduler: Scheduler }) {
   );
 }
 
-function Guide({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <details className="group border-t border-border">
-      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-sm font-medium [&::-webkit-details-marker]:hidden">
-        {title}
-        <ChevronDown
-          className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180"
-          aria-hidden="true"
-        />
-      </summary>
-      <ol className="list-decimal space-y-1.5 pb-3 pl-5 text-sm text-muted-foreground">
-        {children}
-      </ol>
-    </details>
-  );
-}
-
-function Path({ children }: { children: ReactNode }) {
-  return <span className="font-medium text-foreground">{children}</span>;
-}
-
-/**
- * Android keeps the tone and the pop-up setting per app and gives web apps no
- * way to change or open them, so the app can only say where they are.
- */
-function PhoneSetup() {
-  return (
-    <section aria-labelledby="phone-setup" className="space-y-2">
-      <h3
-        id="phone-setup"
-        className="flex items-center gap-2 text-sm font-semibold"
-      >
-        <Smartphone className="h-4 w-4" aria-hidden="true" />
-        Tone and pop-up on Android
-      </h3>
-      <p className="text-xs text-muted-foreground">
-        Your phone keeps these settings, so you choose them once there. Send a
-        test first: RISE appears in the list after its first notification.
-      </p>
-      <div className="border-b border-border">
-        <Guide title="Samsung">
-          <li>
-            Open phone Settings, then{" "}
-            <Path>Notifications → Advanced settings</Path>. Turn on{" "}
-            <Path>Manage notification categories for each app</Path>.
-          </li>
-          <li>
-            Go back to <Path>Notifications → App notifications → RISE</Path>,
-            then <Path>Notification categories → General</Path>.
-          </li>
-          <li>
-            Choose <Path>Alert</Path> and turn on <Path>Show as pop-up</Path>.
-          </li>
-          <li>
-            Tap <Path>Sound</Path> and pick any tone on your phone.
-          </li>
-        </Guide>
-        <Guide title="Pixel and other phones">
-          <li>
-            Touch and hold a RISE notification, tap the settings icon, then{" "}
-            <Path>General</Path>. Or open phone Settings, then{" "}
-            <Path>Notifications → App notifications → RISE → General</Path>.
-          </li>
-          <li>
-            Choose <Path>Default</Path> and turn on <Path>Pop on screen</Path>.
-          </li>
-          <li>
-            Tap <Path>Sound</Path> and pick any tone on your phone.
-          </li>
-          <li>
-            On Xiaomi, also allow <Path>Floating notifications</Path> for RISE.
-          </li>
-        </Guide>
-        <Guide title="If reminders arrive late">
-          <li>
-            RISE is delivered through Chrome. Open phone Settings, then{" "}
-            <Path>Apps → Chrome → Battery</Path>, and choose{" "}
-            <Path>Unrestricted</Path>.
-          </li>
-          <li>
-            On Samsung, also add Chrome under{" "}
-            <Path>
-              Battery → Background usage limits → Never sleeping apps
-            </Path>
-            .
-          </li>
-          <li>
-            Check that Do Not Disturb is off, or that RISE is allowed through
-            it.
-          </li>
-        </Guide>
-      </div>
-    </section>
-  );
-}
-
 export function NotificationSettings() {
   const {
     permission,
@@ -242,10 +146,7 @@ export function NotificationSettings() {
   const [needsInstall, setNeedsInstall] = useState(false);
 
   useEffect(() => {
-    setNeedsInstall(
-      /android/i.test(navigator.userAgent) &&
-        !window.matchMedia("(display-mode: standalone)").matches,
-    );
+    setNeedsInstall(isAndroid() && !isInstalledApp());
   }, []);
 
   const loadScheduler = useCallback(async () => {
@@ -294,7 +195,7 @@ export function NotificationSettings() {
     setTesting(true);
     try {
       await sendTest();
-      toast.success("Test sent");
+      toast.success("Test sent. It should pop up within a few seconds");
     } catch (error) {
       toast.error(messageOf(error, "The test could not be sent"));
     } finally {

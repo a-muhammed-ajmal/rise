@@ -85,7 +85,7 @@ describe("NotificationSettings", () => {
   it("sends a test and passes on the reason when it fails", async () => {
     show();
     fireEvent.click(screen.getByRole("button", { name: "Send a test" }));
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Test sent"));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Test sent. It should pop up within a few seconds"));
     actions.sendTest.mockRejectedValue(new Error("This device is no longer registered."));
     fireEvent.click(screen.getByRole("button", { name: "Send a test" }));
     await waitFor(() =>

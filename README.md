@@ -88,8 +88,9 @@ At **11:59 PM Dubai time** every day, a Vercel cron job fires `POST /api/ai/dail
 
 ## Phone Reminders
 
-RISE sends a notification to every device where reminders are on
-(**Settings → Notifications**):
+RISE sends a notification to every device where reminders are on. Each phone is
+turned on by itself: Home offers it in one tap on an Android phone where reminders are
+off, and **Settings → Notifications** has the switches and a test.
 
 | Reminder | When |
 | --- | --- |
@@ -114,7 +115,7 @@ any tone under **Sound**. Settings in RISE has the steps for Samsung and other p
 ```sql
 -- Is it running? last_run_at should be under a minute old.
 select last_run_at from push_dispatch_state;
--- What was sent?
+-- What was sent? "sent" means Google accepted it, not that the phone showed it.
 select reminder_type, dedup_key, status, error from push_notification_log order by sent_at desc limit 20;
 -- Pause everything; run the migration again to resume.
 select cron.unschedule('rise-push-dispatch');
@@ -161,7 +162,7 @@ Not scheduled through `pg_cron`: set the cadence under
 | Auth | Google OAuth via Supabase; single-user gate via `ALLOWED_USER_EMAIL` |
 | PWA | Service worker (`sw.js`) + Web Push at the exact minute (`web-push`, scheduled by pg_cron) |
 | Charts | Recharts |
-| Testing | Vitest 4 + Testing Library (1755 tests, 97.25% line coverage) + Playwright |
+| Testing | Vitest 4 + Testing Library (1779 tests, 97.28% line coverage) + Playwright |
 | Hosting | Vercel (Fluid Compute) |
 
 ---
@@ -429,7 +430,7 @@ npm run test:e2e       # Playwright browser security-boundary checks
 - **RLS pattern** — every table enforces `user_id = auth.uid()`; no cross-user data access is possible.
 - **AI memory** — explicit user facts and compact conversation summaries are embedded via Voyage AI and stored in `ai_memory` (pgvector). Up to eight memories are retrieved by cosine similarity (`threshold: 0.7`) and injected into each system prompt. ILIKE keyword fallback activates when `VOYAGE_API_KEY` is absent.
 - **Realtime** — `use-tasks.ts` and `use-projects.ts` subscribe to Supabase Realtime channels for live UI updates; channels are cleaned up on unmount.
-- **PWA** — installable; the service worker caches only the static shell and immutable Next.js chunks. APIs and authenticated navigation are network-only, with `/offline` as the navigation fallback. Push notifications are delivered hourly via Supabase Edge Function.
+- **PWA** — installable; the service worker caches only the static shell and immutable Next.js chunks. APIs and authenticated navigation are network-only, with `/offline` as the navigation fallback. Push reminders arrive at the exact minute, sent by `/api/push/dispatch`.
 - **Security** — HMAC-signed, user-bound approval tokens (2-minute expiry, database-backed single-use nonce) gate destructive, bulk, and sensitive tool calls. Database-backed rate limits protect serverless instances, with a bounded local fallback if persistence is unavailable. AI routes return a stable generic message plus a correlation id; the detail stays in centralized Vercel logs. CSP, HSTS, clickjacking, MIME-sniffing, referrer, opener, and permissions headers are set globally. All server secrets (`GEMINI_API_KEY`, `VOYAGE_API_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `VAPID_PRIVATE_KEY`) remain server-only.
 - **Locale** — AED currency throughout (`Intl.NumberFormat('en-AE', { currency: 'AED' })`), DD/MM/YYYY dates, 12-hour time — all via `lib/format.ts`. Timezone and format preferences stored in Supabase user_metadata and configurable in Settings.
 - **Profile** — Display name and avatar photo stored in Supabase auth `user_metadata` (`full_name`, `avatar_url`). Google OAuth photo is used by default; custom photos can be uploaded to the `avatars` storage bucket.
@@ -555,9 +556,9 @@ curl -s https://<your-app>/api/mcp \
 
 | Metric | Value |
 | --- | --- |
-| Test count | 1755 passing across 88 test files |
-| Line coverage | 97.25% on `lib/**` |
+| Test count | 1779 passing across 90 test files |
+| Line coverage | 97.28% on `lib/**` |
 | DB tables | 33 (RLS enabled on all) |
 | AI tools | 91 (65 AUTO + 17 REVERSIBLE + 9 APPROVAL) |
 | Migrations | 28 files (001–023 plus 5 timestamped migrations: 3 hardening, 1 `avatars` bucket, 1 push reminders) |
-| Last phase | Phase 39 — Repeating tasks repeat |
+| Last phase | Phase 40 — Reminders offered on the phone itself |

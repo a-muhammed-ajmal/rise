@@ -12,6 +12,13 @@ export const PUSH_TTL_SECONDS = 6 * 60 * 60;
 
 const SEND_TIMEOUT_MS = 10_000;
 
+// Google answers 403 both when this server's signature is wrong and when the
+// device registered under a key the server no longer has. Only the second is the
+// device's fault, and only the wording tells them apart. No later try can reach
+// such a device, while a wrong signature must never cost anyone theirs.
+const OTHER_KEY =
+  /do not correspond to the credentials used to create the subscription/i;
+
 export type VapidDetails = {
   subject: string;
   publicKey: string;
@@ -32,7 +39,7 @@ export type PushTarget = { endpoint: string; p256dh: string; auth: string };
 
 export type SendOutcome =
   | { status: "sent"; httpStatus: number }
-  /** The subscription no longer exists; stop using it. */
+  /** The subscription no longer exists, or can never be reached; drop it. */
   | { status: "gone"; httpStatus: number }
   | { status: "failed"; httpStatus: number | null; reason: string };
 
@@ -66,13 +73,18 @@ export async function sendPush(
     return { status: "sent", httpStatus: result.statusCode };
   } catch (error) {
     if (error instanceof WebPushError) {
-      if (error.statusCode === 404 || error.statusCode === 410) {
+      if (
+        error.statusCode === 404 ||
+        error.statusCode === 410 ||
+        (error.statusCode === 403 && OTHER_KEY.test(error.body))
+      ) {
         return { status: "gone", httpStatus: error.statusCode };
       }
       return {
         status: "failed",
         httpStatus: error.statusCode,
-        reason: `HTTP ${error.statusCode}`,
+        // The service's own words; the number alone does not say what is wrong.
+        reason: `HTTP ${error.statusCode} ${error.body.slice(0, 200)}`.trim(),
       };
     }
     return {

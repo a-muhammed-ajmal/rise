@@ -12,7 +12,7 @@ RISE is a single-user personal AI operating system that consolidates task manage
 
 - **Zero Regressions:** Ensure all 8 core functional modules render and operate error-free across updates.
 - **Architectural Parity:** Extend or remediate capabilities matching localized component and hook implementation styles.
-- **Testing Standard:** Maintain ≥ 85% Vitest line coverage strictly inside `lib/**` paths (excluding `lib/types/`). Current: 1755 tests, 97.25% lines — target met. The largest remaining gaps are `use-tasks.ts` (69.72%) and `use-is-desktop.ts` (0%).
+- **Testing Standard:** Maintain ≥ 85% Vitest line coverage strictly inside `lib/**` paths (excluding `lib/types/`). Current: 1779 tests, 97.28% lines — target met. The largest remaining gaps are `use-tasks.ts` (69.72%) and `use-is-desktop.ts` (0%).
 - **Authorization Verification:** Enforce explicit confirmation dialog gates for destructive AI assistant operations—never bypass `APPROVAL_TOOLS`.
 
 ## Tech Stack & Core Constraints
@@ -190,12 +190,21 @@ encrypted Web Push with the real title and time. Rules for anything touching it:
   the rest, although they are logged as sent. The notification `tag` does the replacing.
 - **A 404/410 deletes the device's row, and the browser does not notice.** `register()` in
   `client.ts` asks with `onlyIfKnown`; a 404 answer makes it subscribe again.
+- **A 403 has two meanings, told apart only by Google's wording** (`send.ts`). "do not
+  correspond to the credentials used to create the subscriptions" means the device
+  registered under an older VAPID key: it is dropped like a 410. "invalid JWT provided"
+  means this server is misconfigured, and must never delete a device.
+- **A 201 means Google took the message, not that the phone showed it.** Google keeps
+  accepting for a while after a phone unsubscribes. Only the user can confirm a delivery.
+- **Every phone has to be turned on by itself.** `ReminderPrompt` on Home says so on an
+  Android phone where reminders are off or blocked; without it that phone is silent with
+  no sign of why.
 - **The route's only credential is a token kept in Supabase Vault**, checked against
   the hash in `push_dispatch_state`. It is exempt from the session check in
   `lib/supabase/middleware.ts` by exact path; do not widen that match.
 - **The tone and the pop-up belong to the phone.** Android keeps them on the installed
   app's "General" channel, and no web API can read, set or open them. The app can only
-  explain where they are (`notification-settings.tsx`). Do not add a tone picker.
+  explain where they are (`phone-setup.tsx`). Do not add a tone picker.
 - `supabase/functions/send-push/` is the old hourly sender. The migration unschedules
   it; scheduling it again would send habits and follow-ups twice.
 
@@ -350,7 +359,9 @@ components/
   productivity/             Task entry forms and visualization cards
   pwa/                      Service Worker setup toasts, caching, and installation components;
                             push-sync.tsx re-registers this device for reminders on each visit
-  settings/                 notification-settings.tsx — reminder switches per device, test, scheduler state, phone guide
+  settings/                 notification-settings.tsx — reminder switches per device, test, scheduler state;
+                            phone-setup.tsx — the phone guides (tone, pop-up, nothing appears, late)
+  dashboard/                Home's cards; reminder-prompt.tsx turns reminders on for an Android phone in one tap
 
 lib/
   ai/
@@ -406,7 +417,10 @@ lib/
     dispatch.ts             dispatchDueReminders() — claim, send, record, drop dead devices
     send.ts                 sendPush() via `web-push` (high urgency, 6 h TTL); getVapidDetails()
     scheduler.ts            Scheduler token check + heartbeat, schedulerStatus()
-    client.ts               Browser side: enable, disable, pausePush() (sign-out), syncPush(), sendTestPush()
+    client.ts               Browser side: enable, disable, pausePush() (sign-out), syncPush(), sendTestPush();
+                            whether Home may offer reminders (hidden by "No thanks", cleared on turning on)
+    permission.ts           watchPermission() — phone settings can change the answer at any time, and an
+                            installed app may learn its own only after the page has loaded
   finance/
     net-worth.ts            summarizeNetWorth() — active wallets + owed to you − you owe (open debts only)
     month.ts                summarizeMonth() / savingRate() / spentByCategory() / budgetLevel() — 75% and 100% bands

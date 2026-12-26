@@ -2,6 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   disablePush,
   enablePush,
+  hideReminderPrompt,
+  isAndroid,
+  isInstalledApp,
+  isReminderPromptHidden,
   pausePush,
   readChoice,
   saveSubscription,
@@ -198,6 +202,7 @@ describe("turning reminders off", () => {
     expect(sentTo("/api/push/unsubscribe")).toEqual([{ endpoint: "https://push/old" }]);
     expect(sub.unsubscribe).toHaveBeenCalled();
     expect(readChoice()).toBeNull();
+    expect(isReminderPromptHidden()).toBe(true); // Home must not ask again
   });
 
   it("disablePush keeps everything when the server refuses", async () => {
@@ -208,6 +213,7 @@ describe("turning reminders off", () => {
     await expect(disablePush()).rejects.toThrow("Could not remove");
     expect(sub.unsubscribe).not.toHaveBeenCalled();
     expect(readChoice()).toEqual(["task_due"]);
+    expect(isReminderPromptHidden()).toBe(false);
   });
 
   it("disablePush waits for a registration in progress, which would undo it", async () => {
@@ -261,6 +267,12 @@ describe("sendTestPush", () => {
     expect(sentTo("/api/push/test")).toEqual([{ endpoint: "https://push/old" }]);
   });
 
+  it("says it could not be sent when there is no connection", async () => {
+    pushManager.getSubscription.mockResolvedValue(subscription("https://push/old"));
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+    await expect(sendTestPush()).rejects.toThrow("The test could not be sent");
+  });
+
   it("passes on the server's explanation", async () => {
     await expect(sendTestPush()).rejects.toThrow("Turn notifications on first");
     pushManager.getSubscription.mockResolvedValue(subscription("https://push/old"));
@@ -268,6 +280,47 @@ describe("sendTestPush", () => {
     await expect(sendTestPush()).rejects.toThrow("Not registered");
     responses["/api/push/test"] = { ok: false, body: null };
     await expect(sendTestPush()).rejects.toThrow("Please try again");
+  });
+});
+
+describe("what Home needs to know to offer reminders", () => {
+  it("may offer again once reminders were turned back on", async () => {
+    await disablePush();
+    expect(isReminderPromptHidden()).toBe(true);
+    await enablePush();
+    expect(isReminderPromptHidden()).toBe(false);
+  });
+
+  it("leaves nothing behind when turning on fails, so No thanks holds", async () => {
+    const made = subscription("https://push/new");
+    pushManager.subscribe.mockResolvedValue(made);
+    responses["/api/push/subscribe"].ok = false;
+    await expect(enablePush()).rejects.toThrow("Could not save");
+    expect(made.unsubscribe).toHaveBeenCalled();
+    made.unsubscribe.mockRejectedValue(new Error("offline"));
+    await expect(enablePush()).rejects.toThrow("Could not save");
+  });
+
+  it("remembers that the offer was refused", () => {
+    expect(isReminderPromptHidden()).toBe(false);
+    hideReminderPrompt();
+    expect(isReminderPromptHidden()).toBe(true);
+  });
+
+  it("knows an Android phone and an installed app", () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query === "(display-mode: standalone)",
+    }));
+    expect(isInstalledApp()).toBe(true);
+    vi.stubGlobal("matchMedia", () => ({ matches: false }));
+    expect(isInstalledApp()).toBe(false);
+
+    const agent = vi.spyOn(navigator, "userAgent", "get");
+    agent.mockReturnValue("Mozilla/5.0 (Linux; Android 10; K) Chrome/159.0.0.0 Mobile");
+    expect(isAndroid()).toBe(true);
+    agent.mockReturnValue("Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/159.0.0.0");
+    expect(isAndroid()).toBe(false);
+    agent.mockRestore();
   });
 });
 
@@ -279,4 +332,6 @@ it("carries on when storage is blocked", async () => {
   expect(readChoice()).toBeNull();
   await expect(enablePush()).resolves.toEqual(["task_due", "debt_due"]);
   await expect(disablePush()).resolves.toBeUndefined();
+  expect(() => hideReminderPrompt()).not.toThrow();
+  expect(isReminderPromptHidden()).toBe(false);
 });

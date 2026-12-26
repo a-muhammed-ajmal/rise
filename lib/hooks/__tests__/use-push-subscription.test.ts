@@ -98,7 +98,9 @@ describe("usePushSubscription", () => {
     client.isPushSupported.mockReturnValue(false);
     const result = await mount();
     expect(result.current.permission).toBe("unsupported");
-    await act(async () => result.current.subscribe());
+    await act(async () => {
+      await expect(result.current.subscribe()).resolves.toBe(false);
+    });
     expect(client.enablePush).not.toHaveBeenCalled();
     expect(client.syncPush).not.toHaveBeenCalled();
   });
@@ -106,7 +108,9 @@ describe("usePushSubscription", () => {
   it("subscribes once permission is given", async () => {
     client.enablePush.mockResolvedValue(["task_due", "debt_due"]);
     const result = await mount();
-    await act(async () => result.current.subscribe());
+    await act(async () => {
+      await expect(result.current.subscribe()).resolves.toBe(true);
+    });
     expect(result.current).toMatchObject({
       permission: "granted",
       subscribed: true,
@@ -118,7 +122,9 @@ describe("usePushSubscription", () => {
   it("stops when permission is refused", async () => {
     setPermission("default", "denied");
     const result = await mount();
-    await act(async () => result.current.subscribe());
+    await act(async () => {
+      await expect(result.current.subscribe()).resolves.toBe(false);
+    });
     expect(result.current).toMatchObject({ permission: "denied", subscribed: false });
     expect(client.enablePush).not.toHaveBeenCalled();
   });
@@ -152,6 +158,20 @@ describe("usePushSubscription", () => {
     client.syncPush.mockResolvedValue(null);
     await comeBack();
     expect(result.current).toMatchObject({ permission: "denied", subscribed: false });
+  });
+
+  it("does not start over because of a permission change it asked for", async () => {
+    const result = await mount();
+    client.enablePush.mockImplementation(async () => {
+      setPermission("granted"); // what the browser reports once it is allowed
+      document.dispatchEvent(new Event("visibilitychange"));
+      return ["task_due"];
+    });
+    await act(async () => {
+      await result.current.subscribe();
+    });
+    expect(client.syncPush).toHaveBeenCalledTimes(1); // only when it mounted
+    expect(result.current).toMatchObject({ permission: "granted", subscribed: true });
   });
 
   it("unsubscribes", async () => {

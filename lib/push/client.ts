@@ -8,6 +8,19 @@ import { isPushReminderType, type PushReminderType } from "./types";
 // reminders off. It also carries the choice over to a replacement subscription.
 const CHOICE_KEY = "rise-push-types";
 
+// Set once the user has said no to reminders here, so Home stops offering them.
+// Turning them on again clears it: if they stop later, Home has to say so.
+const PROMPT_HIDDEN_KEY = "rise-push-prompt-hidden";
+
+export function isAndroid(): boolean {
+  return /android/i.test(navigator.userAgent);
+}
+
+/** Whether RISE was opened from its own icon rather than in a browser tab. */
+export function isInstalledApp(): boolean {
+  return window.matchMedia("(display-mode: standalone)").matches;
+}
+
 export function isPushSupported(): boolean {
   return (
     "Notification" in window &&
@@ -30,10 +43,30 @@ export function readChoice(): PushReminderType[] | null {
 
 function writeChoice(types: PushReminderType[] | null): void {
   try {
-    if (types) localStorage.setItem(CHOICE_KEY, types.join(","));
-    else localStorage.removeItem(CHOICE_KEY);
+    if (types) {
+      localStorage.setItem(CHOICE_KEY, types.join(","));
+      localStorage.removeItem(PROMPT_HIDDEN_KEY);
+    } else {
+      localStorage.removeItem(CHOICE_KEY);
+    }
   } catch {
     // Storage is blocked; only the automatic repair on app open is lost.
+  }
+}
+
+export function isReminderPromptHidden(): boolean {
+  try {
+    return localStorage.getItem(PROMPT_HIDDEN_KEY) !== null;
+  } catch {
+    return false; // storage is blocked
+  }
+}
+
+export function hideReminderPrompt(): void {
+  try {
+    localStorage.setItem(PROMPT_HIDDEN_KEY, "1");
+  } catch {
+    // Storage is blocked; Home offers again on the next visit.
   }
 }
 
@@ -137,8 +170,15 @@ async function register(): Promise<PushReminderType[]> {
     userVisibleOnly: true,
     applicationServerKey: key,
   });
-  // The choice made before on this device, or everything when there was none.
-  return saveSubscription(subscription, readChoice() ?? undefined);
+  try {
+    // The choice made before on this device, or everything when there was none.
+    return await saveSubscription(subscription, readChoice() ?? undefined);
+  } catch (error) {
+    // Left behind, it would turn reminders on at the next visit for someone who
+    // was told it had failed. A device that had them on has its saved choice.
+    await subscription.unsubscribe().catch(() => {});
+    throw error;
+  }
 }
 
 // Settings and the sync on app open can ask at the same moment, and two at once
@@ -173,6 +213,7 @@ export async function disablePush(): Promise<void> {
     await subscription.unsubscribe();
   }
   writeChoice(null);
+  hideReminderPrompt(); // they chose this; Home must not ask again
 }
 
 async function cancelHere(): Promise<void> {
@@ -222,9 +263,9 @@ export async function sendTestPush(): Promise<void> {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ endpoint: subscription.endpoint }),
-  });
-  if (response.ok) return;
-  const body: unknown = await response.json().catch(() => null);
+  }).catch(() => null); // no connection
+  if (response?.ok) return;
+  const body: unknown = await response?.json().catch(() => null);
   throw new Error(
     typeof body === "object" &&
       body !== null &&

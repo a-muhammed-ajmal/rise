@@ -200,6 +200,21 @@ describe("POST /api/push/test", () => {
     expect(mocks.sendPush).not.toHaveBeenCalled();
   });
 
+  it("keeps a device that is called gone only once, just after it registered", async () => {
+    vi.useFakeTimers();
+    try {
+      db.rows("push_subscriptions").push(device());
+      mocks.sendPush.mockResolvedValueOnce({ status: "gone", httpStatus: 410 });
+      const response = send();
+      await vi.advanceTimersByTimeAsync(1500);
+      expect((await response).status).toBe(200);
+      expect(mocks.sendPush).toHaveBeenCalledTimes(2);
+      expect(db.rows("push_subscriptions")).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("forgets a device that is gone and says what to do", async () => {
     db.rows("push_subscriptions").push(device());
     mocks.sendPush.mockResolvedValue({ status: "gone", httpStatus: 410 });

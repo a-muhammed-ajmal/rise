@@ -18,6 +18,7 @@ import { TodayDataProvider } from "@/components/dashboard/today-data-provider";
 import { TasksDashboardSection } from "@/components/dashboard/tasks-dashboard-section";
 import { FocusTasksSection } from "@/components/dashboard/focus-tasks-section";
 import { MoneyAttentionCard } from "@/components/dashboard/money-attention-card";
+import { ReminderPrompt } from "@/components/dashboard/reminder-prompt";
 import { QuickAddFab } from "@/components/dashboard/quick-add-fab";
 import { HabitDashboardSection } from "@/components/wellness/habit-dashboard-section";
 import { MotivationalQuote } from "@/components/dashboard/motivational-quote";
@@ -89,6 +90,8 @@ export function HomeView({
         <PageHeader title={greeting} eyebrow={dayName} />
         <MotivationalQuote date={today} />
       </div>
+
+      <ReminderPrompt />
 
       <TodayDataProvider initial={{ tasks, projects }}>
         {/* Quick stats — three readable summaries on every screen */}

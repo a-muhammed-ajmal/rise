@@ -11,6 +11,7 @@ import {
   sendTestPush,
   syncPush,
 } from "@/lib/push/client";
+import { watchPermission } from "@/lib/push/permission";
 import type { PushReminderType } from "@/lib/push/types";
 
 type PermissionState = "default" | "granted" | "denied" | "unsupported";
@@ -23,7 +24,8 @@ export function usePushSubscription() {
   // True until this device's own state is known, so a device with reminders on
   // is not described as off for the first moment.
   const [checking, setChecking] = useState(false);
-  const seenPermission = useRef<PermissionState>("default");
+  // subscribe() reports its own result; a change it causes is not news.
+  const asking = useRef(false);
 
   useEffect(() => {
     if (!isPushSupported()) {
@@ -33,7 +35,6 @@ export function usePushSubscription() {
 
     let active = true;
     async function load() {
-      seenPermission.current = Notification.permission;
       setPermission(Notification.permission);
       setChecking(Notification.permission === "granted");
       let types: PushReminderType[] | null = null;
@@ -56,30 +57,29 @@ export function usePushSubscription() {
     };
     start();
 
-    // Notifications are allowed or blocked in the phone's settings, so the
-    // answer can change while RISE waits in the background.
-    const onVisible = () => {
-      if (document.visibilityState !== "visible") return;
-      if (Notification.permission !== seenPermission.current) start();
-    };
-    document.addEventListener("visibilitychange", onVisible);
+    const stopWatching = watchPermission(() => {
+      if (!asking.current) start();
+    });
     return () => {
       active = false;
-      document.removeEventListener("visibilitychange", onVisible);
+      stopWatching();
     };
   }, []);
 
-  const subscribe = useCallback(async () => {
-    if (permission === "unsupported") return;
+  /** Asks for permission and turns reminders on. False when it was not given. */
+  const subscribe = useCallback(async (): Promise<boolean> => {
+    if (permission === "unsupported") return false;
     setLoading(true);
+    asking.current = true;
     try {
       const answer = await Notification.requestPermission();
-      seenPermission.current = answer;
       setPermission(answer);
-      if (answer !== "granted") return;
+      if (answer !== "granted") return false;
       setReminderTypes(await enablePush());
       setSubscribed(true);
+      return true;
     } finally {
+      asking.current = false;
       setLoading(false);
     }
   }, [permission]);
