@@ -12,7 +12,7 @@ RISE is a single-user personal AI operating system that consolidates task manage
 
 - **Zero Regressions:** Ensure all 8 core functional modules render and operate error-free across updates.
 - **Architectural Parity:** Extend or remediate capabilities matching localized component and hook implementation styles.
-- **Testing Standard:** Maintain ≥ 85% Vitest line coverage strictly inside `lib/**` paths (excluding `lib/types/`). Current: 1500 tests, 96.27% lines — target met. The largest remaining gaps are `use-tasks.ts` (62.28%) and `use-is-desktop.ts` (0%).
+- **Testing Standard:** Maintain ≥ 85% Vitest line coverage strictly inside `lib/**` paths (excluding `lib/types/`). Current: 1679 tests, 96.76% lines — target met. The largest remaining gaps are `use-tasks.ts` (62.28%) and `use-is-desktop.ts` (0%).
 - **Authorization Verification:** Enforce explicit confirmation dialog gates for destructive AI assistant operations—never bypass `APPROVAL_TOOLS`.
 
 ## Tech Stack & Core Constraints
@@ -171,8 +171,38 @@ their table, and the column echoed back in responses.
   the row being live; without that a soft-deleted transaction would keep counting toward
   the wallet balance, because the UPDATE branch reverses OLD then re-applies NEW to a
   net zero.
-- `supabase/functions/send-push/` is deployed separately and must filter by hand —
-  a migration does not reach it.
+- `lib/push/load-due.ts` runs with the service role from a scheduled job, so it
+  filters `user_id` and `deleted_at` by hand like every other service-role path.
+
+**Push reminders (migration 20261226090000):** pg_cron calls `POST /api/push/dispatch`
+once a minute. The route finds what is due (`lib/push/`), claims it, and sends an
+encrypted Web Push with the real title and time. Rules for anything touching it:
+
+- **Claim before sending.** `dispatch.ts` inserts a `pending` row into
+  `push_notification_log` first; its unique index makes the claim atomic, and a
+  `23505` means another run has it. `dedup_key` is the exact instant the reminder is
+  for, so moving a task to a new time fires again. Only a `failed` claim, or a
+  `pending` one older than two minutes, may be taken over.
+- **`dueWindow()` looks back 15 minutes** so a missed run catches up. Items created
+  after their own time are skipped, and a device never gets what was due before it
+  was turned on.
+- **Never send a `Topic` header.** An offline phone keeps only four topics and FCM drops
+  the rest, although they are logged as sent. The notification `tag` does the replacing.
+- **A 404/410 deletes the device's row, and the browser does not notice.** `register()` in
+  `client.ts` asks with `onlyIfKnown`; a 404 answer makes it subscribe again.
+- **The route's only credential is a token kept in Supabase Vault**, checked against
+  the hash in `push_dispatch_state`. It is exempt from the session check in
+  `lib/supabase/middleware.ts` by exact path; do not widen that match.
+- **The tone and the pop-up belong to the phone.** Android keeps them on the installed
+  app's "General" channel, and no web API can read, set or open them. The app can only
+  explain where they are (`notification-settings.tsx`). Do not add a tone picker.
+- `supabase/functions/send-push/` is the old hourly sender. The migration unschedules
+  it; scheduling it again would send habits and follow-ups twice.
+
+**Reminder times are Dubai wall-clock times.** Go through `dubaiInstant()`,
+`toDubaiDateTime()` and `reminderToISO()` in `lib/format.ts`. Slicing an ISO string
+reads UTC: that bug moved a task's reminder four hours earlier on every save. AI input
+without an offset is read as Dubai time (`reminderDatetime` in `schemas.ts`).
 
 **WhatsApp reminders (migration 023):** `supabase/functions/send-whatsapp/`
 delivers habit nudges, CRM follow-ups and task-due reminders hourly over the Meta
@@ -294,7 +324,8 @@ app/
   api/[transport]/          Remote MCP endpoint (/api/mcp) — static-token OR OAuth 2.1 auth; read-only by default
   api/oauth/                OAuth 2.1 authorization server (authorize + token) for the claude.ai web / Desktop connector
   .well-known/oauth-*/      OAuth discovery metadata (RFC 9728 protected-resource, RFC 8414 authorization-server)
-  api/push/                 Web Push subscription management (subscribe, unsubscribe, vapid-public-key)
+  api/push/                 Web Push: subscribe, unsubscribe, vapid-public-key, test (this device), status (is the
+                            scheduler running) and dispatch (called every minute by pg_cron; Vault token, no session)
   api/profile/avatar/       Profile photo upload — service-role write, creates the public `avatars` bucket if missing
   auth/callback/            OAuth verification interchange and session validation routes
 
@@ -310,7 +341,9 @@ components/
                             then Activity | Wallet | Budget | Debt tabs (one colour each); no Home | Money switch;
                             budget-settings-dialog.tsx edits every standing budget in one place
   productivity/             Task entry forms and visualization cards
-  pwa/                      Service Worker setup toasts, caching, and installation components
+  pwa/                      Service Worker setup toasts, caching, and installation components;
+                            push-sync.tsx re-registers this device for reminders on each visit
+  settings/                 notification-settings.tsx — reminder switches per device, test, scheduler state, phone guide
 
 lib/
   ai/
@@ -345,7 +378,7 @@ lib/
                             Optional server snapshot — used for the first run of its own view only.
                             Done tab pages 50 at a time (loadMore / hasMore); restoreTasks() backs Undo
     use-projects.ts         Project CRUD with Supabase Realtime subscription; optional server snapshot
-    use-push-subscription.ts Push notification subscription management
+    use-push-subscription.ts Reminder state of this device: permission, on/off, chosen types, test
     use-payment-methods.ts  Wallet balance state and CRUD operations; optional server snapshot
     use-is-desktop.ts       Returns true when viewport ≥ 768px (md breakpoint); SSR-safe
     use-categories.ts       Finance category state and CRUD; optional server snapshot; majors first (sortCategories)
@@ -359,6 +392,14 @@ lib/
     jwks.ts                 Process-wide JWKS cache (10-min TTL, single-flight) passed to getClaims()
     current-user.ts         currentUserId() — user id from the locally verified token; no auth.getUser() hop
     admin.ts                getServiceRoleClient() — cached service-role client for server routes (bypasses RLS: scope by hand)
+  push/
+    types.ts                Reminder types, payload shape, isPushServiceEndpoint() (https + known push hosts only)
+    reminders.ts            Pure rules: dueWindow(), task / habit / follow-up / debt reminders and their wording
+    load-due.ts             loadDueReminders() — the queries; one module failing does not silence the others
+    dispatch.ts             dispatchDueReminders() — claim, send, record, drop dead devices
+    send.ts                 sendPush() via `web-push` (high urgency, 6 h TTL); getVapidDetails()
+    scheduler.ts            Scheduler token check + heartbeat, schedulerStatus()
+    client.ts               Browser side: enable, disable, pausePush() (sign-out), syncPush(), sendTestPush()
   finance/
     net-worth.ts            summarizeNetWorth() — active wallets + owed to you − you owe (open debts only)
     month.ts                summarizeMonth() / savingRate() / spentByCategory() / budgetLevel() — 75% and 100% bands
@@ -371,8 +412,10 @@ lib/
     budgets.ts              Budgets are settings: standingBudgets() (one per category, latest wins — period dates never expire one),
                             budgetLines() / summarizeBudgets() / unbudgetedSpend(), planBudgetChanges() for Budget settings
   types/
-    database.ts             Single Source of Truth — 32 Supabase tables with Row/Insert/Update types
-  format.ts                 System formatting scripts (Strict AED, DD/MM/YYYY, 12h) + formatAEDWrappable, formatAmount, isPastDeadline, truncateLabel
+    database.ts             Single Source of Truth — 33 Supabase tables with Row/Insert/Update types
+  format.ts                 System formatting scripts (Strict AED, DD/MM/YYYY, 12h) + formatAEDWrappable, formatAmount, isPastDeadline, truncateLabel,
+                            dubaiInstant, toDubaiDateTime, reminderToISO
+  sign-out.ts               signOut() — the only sign-out path: stops reminders on every device, then ends every session
   home.ts                   Home helpers: splitTodayTasks() (Overdue / Due today), lastContactLabel(), goalTargetLabel()
   tasks/view-options.ts     Tasks page: TAB_VIEW_CONFIG (sorts/groups each tab offers + defaults), sortTasks(),
                             groupTasks() (fixed section order, Dubai dates), countOverdue(), parseViewOptions()
@@ -388,18 +431,20 @@ lib/
   task-attachments.ts       Private-bucket attachment helpers: attachmentPath() recovers legacy object keys
   utils.ts                  cn() utility (twMerge + clsx) and general class utilities
 
-supabase/migrations/        27 append-only migrations (001–023 plus timestamped migrations; the latest creates the public `avatars` bucket)
+supabase/migrations/        28 append-only migrations (001–023 plus timestamped migrations; the latest schedules exact-time push reminders)
 supabase/config.toml        Only `[db.migrations] enabled = false`: the GitHub integration must never run migrations,
                             because they are applied by hand in the SQL editor (history never matches the files)
 supabase/functions/
-  send-push/                Deno edge function — VAPID JWT push delivery (hourly cron)
+  send-push/                Retired hourly push sender, replaced by /api/push/dispatch; do not schedule it
   send-whatsapp/            Deno edge function — WhatsApp Cloud API reminders (hourly cron)
 proxy.ts                    Next.js 16 middleware entry point — calls lib/supabase/middleware.ts
 public/rise-logo.svg        Brand vector — source of truth for logo geometry and colours
 public/icon-*.png           Supplied app/PWA rasters (192/512/1024 + apple-touch); only the two
-                            maskable tiles are derived, by scripts/generate-icons.mjs
+                            maskable tiles are derived, by scripts/generate-icons.mjs, which also
+                            writes badge-96.png (the white status-bar icon Android needs)
 app/favicon.ico             Supplied 6-size favicon (16/32/48/64/128/256)
 public/sw.js                Service worker: static-shell caching only; private routes and APIs stay network-only.
+                            Shows push reminders and opens their page when tapped.
                             Bump CACHE_NAME whenever an icon changes — the filenames are stable, so
                             installed clients otherwise keep serving the precached previous mark.
 

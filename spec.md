@@ -8,12 +8,12 @@ Living specification for the RISE codebase. Describes what is currently implemen
 
 | Metric | Value |
 | --- | --- |
-| Test count | 1500 passing across 75 test files |
-| Line coverage | 96.27% on `lib/**` |
-| Migrations | 27 files (001–023 plus 4 timestamped migrations: 3 hardening, 1 `avatars` bucket) |
-| DB tables | 32 (RLS enabled on all) |
+| Test count | 1679 passing across 85 test files |
+| Line coverage | 96.76% on `lib/**` |
+| Migrations | 28 files (001–023 plus 5 timestamped migrations: 3 hardening, 1 `avatars` bucket, 1 push reminders) |
+| DB tables | 33 (RLS enabled on all) |
 | AI tools | 65 AUTO + 17 REVERSIBLE + 9 APPROVAL = 91 total |
-| Last feature shipped | Phase 37 — Undo on complete, layout per tab, Done paging: every "mark complete" shows a 6 s Undo that restores the earlier status, list / grid / calendar is remembered per tab, and the Done tab loads 50 at a time (2026-12-18) |
+| Last feature shipped | Phase 38 — Phone reminders at the exact time: tasks, habits, follow-ups and debts reach the phone in the minute they are due, with the real title and time, and each device chooses its kinds (2026-12-26) |
 
 _Update this table each time a phase completes or metrics change._
 
@@ -39,6 +39,7 @@ Built for one person (UAE-based): AED currency, DD/MM/YYYY dates, 12-hour time.
 | Database | Supabase (Postgres + pgvector + RLS). All tables enforce `user_id = auth.uid()` |
 | Auth | Google OAuth via Supabase; single allowed email enforced in `proxy.ts` via `ALLOWED_USER_EMAIL` |
 | Edge runtime | Supabase Edge Functions (Deno runtime, `jsr:@supabase/supabase-js@2`) — no npm packages |
+| Push reminders | `web-push ^4` in the Next.js app; scheduled every minute by pg_cron + pg_net, token in Supabase Vault |
 | Testing | Vitest ^4 + Testing Library; `jsdom` environment; coverage via `@vitest/coverage-v8` |
 | Deployment | Vercel (Next.js preset); Supabase project for DB + Edge Functions |
 | Build | `npm run build` must exit 0 with 0 TypeScript errors and 0 lint warnings |
@@ -159,11 +160,11 @@ The tier split is about **MCP reach, not the in-app gate** — both REVERSIBLE a
 
 > Tool schemas use Google GenAI's `FunctionDeclaration` format (`Type.OBJECT`, `Type.STRING`, etc.) from `@google/genai` — not the Anthropic `input_schema` format.
 
-### Data model (32 Supabase tables, all RLS-enabled, 26 migration files)
+### Data model (33 Supabase tables, all RLS-enabled, 28 migration files)
 
 > **Soft delete (022).** 17 tables carry `deleted_at timestamptz DEFAULT NULL` — every table with a `delete_*` tool: `tasks`, `projects`, `goals`, `milestones`, `habits`, `habit_logs`, `transactions`, `budgets`, `debts`, `contacts`, `interactions`, `notes`, `documents`, `links`, `journal_entries`, `reviews`, `focus_sessions`. Infrastructure, identity, audit, subscription, memory, and configuration tables are excluded.
 >
-> `deleted_at IS NULL` is **not** folded into the RLS SELECT policies — that would make the recycle bin and restore unreadable, and would not cover the service-role paths (MCP, daily digest, `send-push`) that bypass RLS anyway. Filtering is explicit at the query layer and guarded by tests in `execute-tool.test.ts`.
+> `deleted_at IS NULL` is **not** folded into the RLS SELECT policies — that would make the recycle bin and restore unreadable, and would not cover the service-role paths (MCP, daily digest, push reminders) that bypass RLS anyway. Filtering is explicit at the query layer and guarded by tests in `execute-tool.test.ts`.
 >
 > Two consequences worth knowing: a soft-deleted row still occupies its slot in a unique index, so `log_habit` and `create_journal_entry` write `deleted_at: null` in their upsert payloads to revive rather than write into a hidden row; and because a soft delete is an `UPDATE`, the `ON DELETE SET NULL` FKs never fire, so `delete_project` / `delete_goal` / `delete_task` unlink their children in application code (`detachChildren`).
 
@@ -206,7 +207,9 @@ oauth_tokens        id, client_id, access_token_hash, refresh_token_hash,
 task_labels         id, user_id, name, color, created_at
 approval_token_uses  jti(primary key), user_id, expires_at, created_at
 rate_limit_buckets   bucket_key(primary key), window_start, request_count, expires_at
-push_notification_log  id, user_id, subscription_id, notification_type, entity_id, dedup_key, status
+push_notification_log  id, user_id, subscription_id, reminder_type, entity_id, dedup_key, status,
+                       http_status, error, sent_at, created_at
+push_dispatch_state  id(always true — one row), token_hash, last_run_at (service role only)
 mcp_audit_log        id, user_id, client_id, tool_name, input_hash, succeeded, duration_ms, created_at
 ```
 
@@ -219,12 +222,12 @@ Explicit user facts and blocks of older conversation turns are embedded via Voya
 ### PWA specification
 
 - **Manifest** (`public/manifest.webmanifest`): `display: standalone`, `start_url: /`, `scope: /`, icons at 192×192 and 512×512 (both `any` and `maskable`). Shortcuts: "Add Task" → `/productivity?action=new-task`, "Log Expense" → `/finance?action=new-expense`.
-- **Service worker** (`public/sw.js`): cache name `rise-v5`. Caching strategies:
+- **Service worker** (`public/sw.js`): cache name `rise-v7`. Caching strategies:
   - `/api/**` — network-only (never cache)
   - `/_next/static/**` — cache-first (content-hashed, immutable)
   - Navigation requests — network-only → `/offline` fallback (authenticated HTML is never cached)
   - Explicit static shell only (`/offline`, manifest, icons); all other assets use the browser/network normally
-- **Push notifications**: Web Push API. Subscriptions stored in `push_subscriptions` table. Delivery via `supabase/functions/send-push` (Deno edge function, hourly cron `0 * * * *`). Notification types: `habit_nudge` (unlogged habits due today) and `crm_followup` (interactions with `follow_up_date = today`). Required env vars: `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`.
+- **Push reminders**: Web Push, encrypted end to end (`web-push`, VAPID). pg_cron calls `POST /api/push/dispatch` every minute with a token kept in Vault; the route checks its hash in `push_dispatch_state`, stamps `last_run_at`, finds what is due in the last 15 minutes and claims each (device, reminder, instant) in `push_notification_log` before sending. Types: `task_due` (due time and any reminder; date-only tasks at 8:00 AM), `habit_nudge` (its own time, 8:00 AM without one, skipped once logged), `crm_followup` and `debt_due` (8:00 AM on the day). `push_subscriptions.reminder_types` holds each device's choice. Tapping opens the item (`/productivity?task=<id>`, `/finance?view=debts`). Env vars, in Vercel: `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`. The tone and pop-up live in Android's own settings, which no web API can change.
 - **SW update flow**: new worker sends `SKIP_WAITING` on activation; client prompts via toast.
 - **Offline page**: `app/offline/page.tsx` — static, no Supabase calls.
 
@@ -250,7 +253,7 @@ All channels scope to `public` schema. RLS ensures only the authenticated user's
 - **Server-only secrets** — must never reach client components:
   - `GEMINI_API_KEY` — Google AI (Gemini 3.5 Flash-Lite)
   - `VOYAGE_API_KEY` — Voyage AI embeddings (optional; ILIKE fallback activates when absent)
-  - `SUPABASE_SERVICE_ROLE_KEY` — Supabase admin (Edge Function only)
+  - `SUPABASE_SERVICE_ROLE_KEY` — Supabase admin (server routes and Edge Functions)
   - `VAPID_PRIVATE_KEY` — Web Push signing key
 - **Client-safe env vars** (`NEXT_PUBLIC_` prefix enforced by Next.js): `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `NEXT_PUBLIC_VAPID_PUBLIC_KEY`.
 - **Approval gate**: No `APPROVAL_TOOLS` call may auto-execute. The SSE `approval_required` event must surface a `<ConfirmDialog>` before the follow-up POST fires `execute-tool.ts`.
@@ -380,3 +383,4 @@ Candidate areas (not prioritized):
 | 35 | Module page accents | 2026-11-25 | `app/globals.css` (new "Module page accents": `.module-tone` scopes the Home accent rule, tint wash and tone shadow to each page's top-level cards, tone hover glow on `.card-hover`, tone progress bars that grow in; rows with their own left edge keep it; adds `.tone-knowledge` / `.tone-info`), module roots in `productivity-view.tsx`, `projects-view.tsx`, `finance-view.tsx`, `wellness-view.tsx`, `goals-view.tsx`, `crm-view.tsx`, `knowledge-view.tsx`, `settings-view.tsx` and per-section tones in `analytics/page.tsx`; old one-off Goals / Wellness / Knowledge edges replaced; `DESIGN_SYSTEM.md` documents it |
 | 36 | Task card and Tasks page fixes | 2026-12-18 | `components/productivity/task-card.tsx` (no created-date fallback on undated tasks; Done tasks show "Done <day>" and the check reopens instead of re-completing; bulk-mode tap selects; overdue named for screen readers; grid meta stacks instead of overlapping; 44px tap area), `app/(app)/productivity/productivity-view.tsx` (per-tab Sort/Group choices with a "(default)" marker, labelled Sort button with a changed-count badge, chips clear to each tab's default, Reset; grouped sections; overdue count on Today; per-tab empty states; bulk delete behind `ConfirmDialog`; errors toasted; Add button and toolbar clear the bottom nav and safe area), `components/productivity/task-toolbar.tsx` (two-row mobile toolbar, labelled 44px buttons, no Complete on Done), `components/productivity/task-calendar.tsx` (reopen), `lib/tasks/view-options.ts` (new: tab config, sort, group, overdue count), `lib/hooks/use-task-view-options.ts` (new: sort/group remembered per tab in localStorage), `lib/format.ts` (`formatRelativeDate` uses the Dubai day); no data or schema changes; 1472 tests, 96.17% line coverage |
 | 37 | Undo on complete, layout per tab, Done paging | 2026-12-18 | `lib/tasks/complete-with-undo.ts` (new: one completion path with a 6 s toast and a 44px Undo that puts each task back to its earlier status, single or bulk; failures toasted), `lib/hooks/use-tasks.ts` (`restoreTasks()` one UPDATE per earlier status; Done tab loads 50 at a time with `loadMore()`/`hasMore`, a late page for another tab is dropped), `lib/data/tasks.ts` (`loadCompletedTasks()`: newest `completed_at` first, limit + 1), `lib/tasks/view-options.ts` + `lib/hooks/use-task-view-options.ts` (list / grid / calendar remembered per tab; older saved choices keep working; Reset keeps the layout), `app/(app)/productivity/productivity-view.tsx` (Undo on single, bulk and calendar complete; focus progress recounts after complete and undo; "Load more" on Done), Undo also on Home Focus and Tasks, `projects-view.tsx` and `task-popup.tsx` (popup stays open if completing fails); no data or schema changes; 1497 tests, 96.27% line coverage |
+| 38 | Phone reminders at the exact time | 2026-12-26 | `lib/push/` (new: due rules, queries, claim-and-send, scheduler token, browser side), `app/api/push/dispatch` + `status` + `test` (new) and `subscribe` (per-device types), `supabase/migrations/20261226090000_exact_time_reminders.sql` (new types, `push_dispatch_state`, Vault token, pg_cron job every minute; unschedules `send-push`), `public/sw.js` (shows the real title and time, sounds each time, opens the item; `rise-v7`), `public/badge-96.png` (new status-bar icon), `components/settings/notification-settings.tsx` + `components/ui/switch.tsx` (new: switches per kind, test, scheduler state, tone and pop-up steps for the phone), `components/pwa/push-sync.tsx` (new: re-registers the device on each visit), `lib/sign-out.ts` (new: signing out stops reminders on every device), `?task=<id>` and `?view=debts` links; **fix:** saving a task moved its reminder four hours earlier, and reminders the AI set without an offset were four hours late (`lib/format.ts`, `task-popup.tsx`, `lib/ai/tool-handlers/schemas.ts`); 1679 tests, 96.76% line coverage |

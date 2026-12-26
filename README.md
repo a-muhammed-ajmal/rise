@@ -86,6 +86,40 @@ At **11:59 PM Dubai time** every day, a Vercel cron job fires `POST /api/ai/dail
 
 ---
 
+## Phone Reminders
+
+RISE sends a notification to every device where reminders are on
+(**Settings → Notifications**):
+
+| Reminder | When |
+| --- | --- |
+| Task | At its due time, and at any reminder set on it; 8:00 AM when it has only a date |
+| Habit | At its reminder time unless already logged; 8:00 AM when it has none |
+| Follow-up, debt | 8:00 AM on the day |
+
+**How it runs.** pg_cron calls `POST /api/push/dispatch` every minute with a token
+kept in Supabase Vault. The route claims each reminder in `push_notification_log`
+before sending, so overlapping runs never send twice, and looks back 15 minutes so
+a missed run catches up. Migration `20261226090000` sets all of this up; until it is
+applied, Settings says that reminders are not being sent. The app sends the
+messages itself, so `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and
+`VAPID_SUBJECT` belong in Vercel. The older hourly edge function
+(`supabase/functions/send-push/`) is retired; the migration removes its schedule.
+
+**Tone and pop-up.** Android keeps both per installed app and gives web apps no way
+to change them. Install RISE from Chrome, then in the phone's settings open
+**Notifications → App notifications → RISE → General**, turn on the pop-up and pick
+any tone under **Sound**. Settings in RISE has the steps for Samsung and other phones.
+
+```sql
+-- Is it running? last_run_at should be under a minute old.
+select last_run_at from push_dispatch_state;
+-- What was sent?
+select reminder_type, dedup_key, status, error from push_notification_log order by sent_at desc limit 20;
+-- Pause everything; run the migration again to resume.
+select cron.unschedule('rise-push-dispatch');
+```
+
 ## WhatsApp Reminders
 
 An hourly Supabase Edge Function (`supabase/functions/send-whatsapp/`) delivers
@@ -123,11 +157,11 @@ Not scheduled through `pg_cron`: set the cadence under
 | Styling | Tailwind CSS v4 + shadcn/ui (`@base-ui/react`) + Lucide icons |
 | AI | Google Gemini 3.5 Flash-Lite via `@google/genai` (SSE streaming + function calling) |
 | Embeddings | Voyage AI `voyage-3` (1024-dim pgvector) — keyword ILIKE fallback when key absent |
-| Database | Supabase — Postgres + pgvector + Row Level Security (32 tables) |
+| Database | Supabase — Postgres + pgvector + Row Level Security (33 tables) |
 | Auth | Google OAuth via Supabase; single-user gate via `ALLOWED_USER_EMAIL` |
-| PWA | Service worker (`sw.js`) + Web Push via Supabase Edge Function (Deno, SubtleCrypto VAPID) |
+| PWA | Service worker (`sw.js`) + Web Push at the exact minute (`web-push`, scheduled by pg_cron) |
 | Charts | Recharts |
-| Testing | Vitest 4 + Testing Library (1500 tests, 96.27% line coverage) + Playwright |
+| Testing | Vitest 4 + Testing Library (1679 tests, 96.76% line coverage) + Playwright |
 | Hosting | Vercel (Fluid Compute) |
 
 ---
@@ -148,7 +182,7 @@ RISE uses a locked light-first orange brand system (full spec in `.claude/skills
 
 ## Database Schema
 
-32 tables — all RLS-enabled, across 26 append-only migration files. The 17 user-data tables with a
+33 tables — all RLS-enabled, across 28 append-only migration files. The 17 user-data tables with a
 `delete_*` tool also carry `deleted_at` for recoverable soft delete:
 
 ```text
@@ -162,7 +196,8 @@ push_subscriptions · user_profile
 oauth_authorization_codes · oauth_tokens
 task_labels
 whatsapp_recipients · whatsapp_log
-approval_token_uses · rate_limit_buckets · push_notification_log · mcp_audit_log
+approval_token_uses · rate_limit_buckets · push_notification_log · push_dispatch_state
+mcp_audit_log
 ```
 
 ---
@@ -433,7 +468,7 @@ for both notification senders, `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` /
 `send-whatsapp`. Use the same `CRON_SECRET` as Vercel; never copy these values
 into source control.
 
-**2. Migrations** — apply every file in `supabase/migrations/` in filename order. There are currently 27 files: `001` … `023` plus four timestamped migrations (three hardening, one for the `avatars` bucket).
+**2. Migrations** — apply every file in `supabase/migrations/` in filename order. There are currently 28 files: `001` … `023` plus five timestamped migrations (three hardening, one for the `avatars` bucket, one for push reminders).
 Migrations are append-only; never edit an applied file.
 
 **3. Storage** — migration `020` creates the two attachment buckets and pins
@@ -520,9 +555,9 @@ curl -s https://<your-app>/api/mcp \
 
 | Metric | Value |
 | --- | --- |
-| Test count | 1500 passing across 75 test files |
-| Line coverage | 96.27% on `lib/**` |
-| DB tables | 32 (RLS enabled on all) |
+| Test count | 1679 passing across 85 test files |
+| Line coverage | 96.76% on `lib/**` |
+| DB tables | 33 (RLS enabled on all) |
 | AI tools | 91 (65 AUTO + 17 REVERSIBLE + 9 APPROVAL) |
-| Migrations | 27 files (001–023 plus 4 timestamped migrations: 3 hardening, 1 `avatars` bucket) |
-| Last phase | Phase 37 — Undo on complete, layout per tab, Done paging |
+| Migrations | 28 files (001–023 plus 5 timestamped migrations: 3 hardening, 1 `avatars` bucket, 1 push reminders) |
+| Last phase | Phase 38 — Phone reminders at the exact time |
