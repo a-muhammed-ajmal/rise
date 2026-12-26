@@ -3,7 +3,7 @@
 // Every query filters by user_id itself: the MCP path runs these handlers
 // with a service-role client that bypasses RLS.
 import { format, parseISO, startOfMonth } from "date-fns";
-import { todayDOW, addDaysISO } from "@/lib/format";
+import { todayDOW, addDaysISO, dubaiDayStart } from "@/lib/format";
 import { z } from "zod";
 import { dbErr, badInput, type ToolHandlers } from "./shared";
 
@@ -56,8 +56,7 @@ export const insightHandlers = {
         .eq("user_id", userId)
         .is("deleted_at", null)
         .eq("status", "done")
-        // completed_at is timestamptz — the day starts at midnight in Dubai.
-        .gte("completed_at", `${today}T00:00:00+04:00`)
+        .gte("completed_at", dubaiDayStart(today))
         .order("completed_at", { ascending: false }),
       supabase
         .from("habits")
@@ -287,9 +286,7 @@ export const insightHandlers = {
           .select("id,status")
           .eq("user_id", userId)
           .is("deleted_at", null)
-          // created_at is timestamptz — anchor to the start of the Dubai day
-          // rather than relying on an implicit midnight-UTC cast.
-          .gte("created_at", `${startDate}T00:00:00+04:00`),
+          .gte("created_at", dubaiDayStart(startDate)),
         supabase
           .from("habits")
           .select("id,name")

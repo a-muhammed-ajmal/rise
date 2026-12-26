@@ -11,6 +11,7 @@ import { CrmCharts } from "@/components/analytics/crm-charts"
 import { KnowledgeCharts } from "@/components/analytics/knowledge-charts"
 import type { Transaction, Budget, Habit, HabitLog, JournalEntry, FocusSession, Goal, Task, Contact, Interaction, Note } from "@/lib/types/database"
 import { spentInRange, standingBudgets } from "@/lib/finance/budgets"
+import { dubaiDayStart, toDubaiISODate, todayISO } from "@/lib/format"
 
 type AnalyticsTransaction = Pick<Transaction, "type" | "amount" | "category" | "date">
 type AnalyticsBudget = Pick<Budget, "category" | "amount" | "period_start" | "created_at">
@@ -109,7 +110,7 @@ function buildFocusMinutes(sessions: AnalyticsFocusSession[], today: Date) {
     map.set(format(subDays(today, i), "yyyy-MM-dd"), 0)
   }
   for (const s of sessions) {
-    const day = s.started_at.slice(0, 10)
+    const day = toDubaiISODate(new Date(s.started_at))
     if (map.has(day)) map.set(day, (map.get(day) ?? 0) + s.duration_minutes)
   }
   return Array.from(map.entries()).map(([d, minutes]) => ({
@@ -146,7 +147,7 @@ function buildCompletedPerDay(tasks: AnalyticsTask[], today: Date) {
   }
   for (const t of tasks) {
     if (t.completed_at) {
-      const day = t.completed_at.slice(0, 10)
+      const day = toDubaiISODate(new Date(t.completed_at))
       if (map.has(day)) map.set(day, (map.get(day) ?? 0) + 1)
     }
   }
@@ -198,7 +199,7 @@ function buildNotesPerDay(notes: Pick<AnalyticsNote, "created_at">[], today: Dat
     map.set(format(subDays(today, i), "yyyy-MM-dd"), 0)
   }
   for (const n of notes) {
-    const day = n.created_at.slice(0, 10)
+    const day = toDubaiISODate(new Date(n.created_at))
     if (map.has(day)) map.set(day, (map.get(day) ?? 0) + 1)
   }
   return Array.from(map.entries()).map(([d, count]) => ({
@@ -233,7 +234,8 @@ function buildTopTags(notes: Pick<AnalyticsNote, "tags">[]) {
 
 export default async function AnalyticsPage() {
   const supabase = await createClient()
-  const today = new Date()
+  // The server's clock runs on UTC, where a Dubai day only starts at 4:00 AM.
+  const today = parseISO(todayISO())
 
   const sixMonthsAgo = format(subMonths(today, 6), "yyyy-MM-dd")
   const thirtyDaysAgo = format(subDays(today, 30), "yyyy-MM-dd")
@@ -267,7 +269,7 @@ export default async function AnalyticsPage() {
     supabase.from("journal_entries").select("date,mood")
     .is("deleted_at", null).gte("date", thirtyDaysAgo).not("mood", "is", null).order("date"),
     supabase.from("focus_sessions").select("duration_minutes,started_at")
-    .is("deleted_at", null).gte("started_at", fourteenDaysAgo + "T00:00:00"),
+    .is("deleted_at", null).gte("started_at", dubaiDayStart(fourteenDaysAgo)),
     supabase.from("goals").select("title,status,category,progress")
     .is("deleted_at", null),
     supabase.from("tasks").select("status,priority,completed_at")
@@ -277,7 +279,7 @@ export default async function AnalyticsPage() {
     supabase.from("interactions").select("date")
     .is("deleted_at", null).gte("date", sixMonthsAgo),
     supabase.from("notes").select("created_at,linked_to_type,tags")
-    .is("deleted_at", null).gte("created_at", fourteenDaysAgo + "T00:00:00"),
+    .is("deleted_at", null).gte("created_at", dubaiDayStart(fourteenDaysAgo)),
     supabase.from("links").select("id")
     .is("deleted_at", null),
     supabase.from("documents").select("id")

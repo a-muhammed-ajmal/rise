@@ -793,8 +793,8 @@ export const AUTO_TOOLS: FunctionDeclaration[] = [
       type: Type.OBJECT,
       properties: {
         duration_minutes: { type: Type.NUMBER, description: 'Session duration in minutes' },
-        started_at: { type: Type.STRING, description: 'ISO 8601 datetime, defaults to now' },
-        ended_at: { type: Type.STRING, description: 'ISO 8601 datetime when session ended' },
+        started_at: { type: Type.STRING, description: 'ISO 8601 datetime in Dubai time, e.g. "2026-12-26T15:00:00+04:00"; defaults to now' },
+        ended_at: { type: Type.STRING, description: 'When the session ended: ISO 8601 datetime in Dubai time, e.g. "2026-12-26T15:50:00+04:00"' },
         task_id: { type: Type.STRING, description: 'Associated task UUID' },
         notes: { type: Type.STRING, description: 'Session notes' },
       },
@@ -809,8 +809,8 @@ export const AUTO_TOOLS: FunctionDeclaration[] = [
       properties: {
         id: { type: Type.STRING, description: 'Session UUID' },
         duration_minutes: { type: Type.NUMBER },
-        started_at: { type: Type.STRING, description: 'ISO 8601 datetime' },
-        ended_at: { type: Type.STRING, description: 'ISO 8601 datetime' },
+        started_at: { type: Type.STRING, description: 'ISO 8601 datetime in Dubai time, e.g. "2026-12-26T15:00:00+04:00"' },
+        ended_at: { type: Type.STRING, description: 'ISO 8601 datetime in Dubai time, e.g. "2026-12-26T15:50:00+04:00"' },
         notes: { type: Type.STRING },
         task_id: { type: Type.STRING, description: 'Associated task UUID or null to unlink' },
       },

@@ -4,7 +4,9 @@ import {
   isOverdueTask,
   lastContactLabel,
   splitTodayTasks,
+  touchBaseFilter,
 } from "../home";
+import { FakeAdmin } from "@/lib/push/__tests__/fake-admin";
 
 const TODAY = "2026-11-24";
 
@@ -32,6 +34,25 @@ describe("splitTodayTasks", () => {
 
   it("returns two empty groups for an empty list", () => {
     expect(splitTodayTasks([], TODAY)).toEqual({ overdue: [], dueToday: [] });
+  });
+});
+
+describe("touchBaseFilter", () => {
+  it("lists everyone the label counts as 14 or more days ago", async () => {
+    const contacts = [
+      null,
+      "2026-10-23T05:00:00Z",
+      "2026-11-09T21:00:00Z", // 1:00 AM on 10/11 in Dubai, 14 days ago
+      "2026-11-10T06:00:00Z", // 10:00 AM the same day
+      "2026-11-10T19:59:00Z", // 11:59 PM the same day
+      "2026-11-10T20:00:00Z", // midnight, 13 days ago
+      "2026-11-24T05:00:00Z",
+    ].map((last_contacted_at) => ({ last_contacted_at }));
+    const { client } = new FakeAdmin({ contacts });
+    const { data } = await client.from("contacts").select("*").or(touchBaseFilter(TODAY));
+    expect(data).toEqual(contacts.slice(0, 5));
+    expect(lastContactLabel("2026-11-10T19:59:00Z", TODAY)).toBe("Last contact 14 days ago");
+    expect(lastContactLabel("2026-11-10T20:00:00Z", TODAY)).toBe("Last contact 13 days ago");
   });
 });
 

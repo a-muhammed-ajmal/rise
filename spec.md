@@ -8,12 +8,12 @@ Living specification for the RISE codebase. Describes what is currently implemen
 
 | Metric | Value |
 | --- | --- |
-| Test count | 1756 passing across 87 test files |
-| Line coverage | 97.24% on `lib/**` |
+| Test count | 1765 passing across 89 test files |
+| Line coverage | 97.25% on `lib/**` |
 | Migrations | 28 files (001–023 plus 5 timestamped migrations: 3 hardening, 1 `avatars` bucket, 1 push reminders) |
 | DB tables | 33 (RLS enabled on all) |
 | AI tools | 65 AUTO + 17 REVERSIBLE + 9 APPROVAL = 91 total |
-| Last feature shipped | Phase 41 — Daily digest only when asked: the nightly job is gone, and the assistant writes a digest of the day on request (2026-12-26) |
+| Last feature shipped | Phase 42 — Days start at midnight in Dubai: work done between midnight and 4:00 AM counts for the right day, and the Tasks charts show their line, colours and dates (2026-12-26) |
 
 _Update this table each time a phase completes or metrics change._
 
@@ -387,3 +387,4 @@ Candidate areas (not prioritized):
 | 39 | Repeating tasks repeat | 2026-12-26 | `lib/tasks/completion.ts` (new: `completeTasks()` / `restoreTasks()`, one path for the app and the assistant; the next occurrence is a new row with an id derived from the finished one, so completing twice adds one), `lib/recurrence.ts` (`nextOccurrence()`; the 31st and 29 February return after shorter months; `isSupportedRule()`), `lib/tasks/complete-with-undo.ts` (the toast names the next date), `lib/hooks/use-tasks.ts` (a late answer for another project is dropped), `lib/ai/tool-handlers/tasks.ts` (all four ways to complete; bulk reports the real count; unsupported rules are refused with the reason), `components/productivity/task-popup.tsx` (completing saves open changes first; a second tap is ignored; a failed reopen is reported), `RepeatEditor.tsx` (says the next one is added); **fix:** a repeating task never came back after it was completed, and tasks the assistant set to done had no completion time; no schema changes; 1755 tests, 97.25% line coverage |
 | 40 | Reminders offered on the phone itself | 2026-12-26 | `components/dashboard/reminder-prompt.tsx` (new: on an Android phone where reminders are off or blocked, Home turns them on in one tap and sends a test, or says how to unblock them), `components/settings/phone-setup.tsx` (moved out of `notification-settings.tsx`; new guide for when nothing appears), `lib/push/send.ts` (a device registered under an older VAPID key is dropped instead of retried every minute; failures keep the push service's own words), `app/api/push/test` (a device called gone is asked once more before it is removed); **fix:** a phone where nobody had opened Settings got no reminders and nothing said so; no schema changes; 1779 tests, 97.28% line coverage |
 | 41 | Daily digest only when asked | 2026-12-26 | `lib/ai/tool-handlers/insights.ts` (`get_daily_briefing` also returns tasks finished today, tasks due tomorrow and money in and out today; the most important tasks survive its limits; a habit done on an unscheduled day counts; a failed read fails the call instead of showing an empty day), `app/api/ai/chat/route.ts` (how to write a digest when the user asks); **removed at the user's request:** the nightly Vercel cron, `app/api/ai/daily-digest`, `lib/ai/automation.ts`, `lib/ai/cron-auth.ts` and `CRON_SECRET` in the Next.js app (the cron sent GET to a POST-only route, so no digest was ever saved); no schema changes; 1756 tests, 97.24% line coverage |
+| 42 | Days start at midnight in Dubai | 2026-12-26 | `lib/format.ts` (new `dubaiDayStart()`; `formatDate`/`formatTime`/`formatDateTime` show stored moments in Dubai time on the server too), `lib/data/tasks.ts` (Today's Focus count), `app/(app)/analytics/page.tsx` (finished tasks, focus time and notes per Dubai day; the page's own "today"), `components/analytics/tasks-charts.tsx` (DD/MM labels no longer read as month/day; theme colours that draw), `lib/home.ts` (`touchBaseFilter()`), `lib/ai/tool-handlers/` (focus sessions without an offset are Dubai time; deleted sessions named in Dubai time); no schema changes; 1765 tests, 97.25% line coverage |

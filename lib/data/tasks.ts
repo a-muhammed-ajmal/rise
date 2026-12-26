@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { dubaiDayStart } from "@/lib/format";
 import type { Database, Project, Task } from "@/lib/types/database";
 
 // Task and project reads shared by the Productivity and Projects server pages
@@ -120,7 +121,7 @@ export async function countCompletedFocus(
     .eq("status", "done")
     .eq("is_focus", true)
     .eq("focus_date", today)
-    .gte("completed_at", `${today}T00:00:00`);
+    .gte("completed_at", dubaiDayStart(today));
   if (error) throw new Error(error.message);
   return count ?? 0;
 }

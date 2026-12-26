@@ -12,7 +12,7 @@ RISE is a single-user personal AI operating system that consolidates task manage
 
 - **Zero Regressions:** Ensure all 8 core functional modules render and operate error-free across updates.
 - **Architectural Parity:** Extend or remediate capabilities matching localized component and hook implementation styles.
-- **Testing Standard:** Maintain ≥ 85% Vitest line coverage strictly inside `lib/**` paths (excluding `lib/types/`). Current: 1756 tests, 97.24% lines — target met. The largest remaining gaps are `use-tasks.ts` (69.72%) and `use-is-desktop.ts` (0%).
+- **Testing Standard:** Maintain ≥ 85% Vitest line coverage strictly inside `lib/**` paths (excluding `lib/types/`). Current: 1765 tests, 97.25% lines — target met. The largest remaining gaps are `use-tasks.ts` (69.72%) and `use-is-desktop.ts` (0%).
 - **Authorization Verification:** Enforce explicit confirmation dialog gates for destructive AI assistant operations—never bypass `APPROVAL_TOOLS`.
 
 ## Tech Stack & Core Constraints
@@ -64,7 +64,7 @@ The canonical visual specification is `.claude/skills/frontend-design/DESIGN_SYS
 - **Tailwind v4:** No `tailwind.config.ts`. All design tokens live in the `@theme {}` block in CSS.
 - **Single breakpoint:** Only `md` (768px). Never use `sm`, `lg`, `xl`, or `2xl` breakpoints.
 - **Conditional classes:** Use `cn()` (= `twMerge(clsx(...))`) for all conditional class merging.
-- **Dynamic colors:** Use `style={{ color: varValue }}` for computed/dynamic colors. Never use arbitrary Tailwind `bg-[${color}]`.
+- **Dynamic colors:** Use `style={{ color: varValue }}` for computed/dynamic colors. Never use arbitrary Tailwind `bg-[${color}]`. Write tokens as `var(--x)`, never `hsl(var(--x))`: they hold hex/rgba values, so the `hsl()` form draws nothing.
 - **Typography:** Inter only. Max Tailwind weight class is `font-semibold` (600). `font-bold` (700) and `font-extrabold` (800) are banned; all heading tokens also stop at 600.
 - **Brand colors:** Deep Navy `#0C2443` is the brand — fills, text and accents alike (white text on it is AAA 15.6:1, and it is AAA 15.6:1 as text on white). Golden Yellow `#FDB304` is `--brand-accent`: highlights, active/selected indicators and small emphasis only — never a large background, and never text on white (1.8:1). In dark mode navy cannot carry the brand (1.2:1 on `#0B1120`), so `--brand-action` lifts to `#2E5488` and `--brand`/`--brand-text` become the golden yellow.
 - **Module identity colors:** Use CSS variables `--mod-tasks`, `--mod-wellness`, `--mod-goals`, `--mod-finance`, `--mod-crm` for small identity icons, labels and tints. Prefer neutral outer card borders. Never use raw Tailwind color utilities for module-specific identity.
@@ -211,7 +211,7 @@ encrypted Web Push with the real title and time. Rules for anything touching it:
 **Reminder times are Dubai wall-clock times.** Go through `dubaiInstant()`,
 `toDubaiDateTime()` and `reminderToISO()` in `lib/format.ts`. Slicing an ISO string
 reads UTC: that bug moved a task's reminder four hours earlier on every save. AI input
-without an offset is read as Dubai time (`reminderDatetime` in `schemas.ts`).
+without an offset is read as Dubai time (`reminderDatetime` and `sessionDatetime` in `schemas.ts`).
 
 **WhatsApp reminders (migration 023):** `supabase/functions/send-whatsapp/`
 delivers habit nudges, CRM follow-ups and task-due reminders hourly over the Meta
@@ -227,6 +227,12 @@ Cloud API. Two rules govern anything touching it:
 - **Meta fails silently.** A template mismatch returns `200` with the message
   dropped. Treat a clean run with zero deliveries as unproven, and check
   `whatsapp_log.status` / `list_whatsapp_reminders` rather than the HTTP result.
+
+**A day starts at midnight in Dubai.** To compare a timestamptz column with a
+date, use `dubaiDayStart(date)`; a bare date or `${date}T00:00:00` is midnight
+UTC, 4:00 AM in Dubai. To put a stored moment on a day, use
+`toDubaiISODate(new Date(value))`, never `value.slice(0, 10)`. `formatDate`,
+`formatTime` and `formatDateTime` show stored moments in Dubai time by themselves.
 
 **Edge functions must compute Dubai time themselves.** They are deployed
 separately and cannot import `lib/format.ts`, so `todayISO()` and its
@@ -438,7 +444,7 @@ lib/
   format.ts                 System formatting scripts (Strict AED, DD/MM/YYYY, 12h) + formatAEDWrappable, formatAmount, isPastDeadline, truncateLabel,
                             dubaiInstant, toDubaiDateTime, reminderToISO
   sign-out.ts               signOut() — the only sign-out path: stops reminders on every device, then ends every session
-  home.ts                   Home helpers: splitTodayTasks() (Overdue / Due today), lastContactLabel(), goalTargetLabel()
+  home.ts                   Home helpers: splitTodayTasks() (Overdue / Due today), lastContactLabel(), touchBaseFilter(), goalTargetLabel()
   tasks/view-options.ts     Tasks page: TAB_VIEW_CONFIG (sorts/groups each tab offers + defaults), sortTasks(),
                             groupTasks() (fixed section order, Dubai dates), countOverdue(), parseViewOptions()
   tasks/completion.ts       completeTasks() / restoreTasks() — the only way to complete, undo or reopen a task;

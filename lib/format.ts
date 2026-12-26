@@ -29,18 +29,26 @@ export function formatAmount(amount: number): string {
   }).format(fils === 0 ? 0 : fils);
 }
 
+// A stored moment (timestamptz) names its zone, and is shown on Dubai's clock
+// whatever zone the server or device is in. A plain date is shown as it is.
+function asShown(value: string): Date {
+  if (!/T.*(Z|[+-]\d{2}(:?\d{2})?)$/.test(value)) return parseISO(value);
+  const { date, time } = toDubaiDateTime(parseISO(value));
+  return parseISO(`${date}T${time}`);
+}
+
 // DD/MM/YYYY — per spec date format
 export function formatDate(dateStr: string): string {
-  return format(parseISO(dateStr), "dd/MM/yyyy");
+  return format(asShown(dateStr), "dd/MM/yyyy");
 }
 
 // 12-hour time — per spec time format
 export function formatTime(dateStr: string): string {
-  return format(parseISO(dateStr), "hh:mm a");
+  return format(asShown(dateStr), "hh:mm a");
 }
 
 export function formatDateTime(dateStr: string): string {
-  return format(parseISO(dateStr), "dd/MM/yyyy hh:mm a");
+  return format(asShown(dateStr), "dd/MM/yyyy hh:mm a");
 }
 
 // Human-friendly relative date labels
@@ -81,6 +89,12 @@ export function toDubaiISODate(date: Date): string {
 export function dubaiInstant(isoDate: string, time: string): Date | null {
   const instant = new Date(`${isoDate}T${time.slice(0, 5)}:00+04:00`);
   return Number.isNaN(instant.getTime()) ? null : instant;
+}
+
+// When a Dubai day begins, for comparing with a timestamptz column. Without the
+// offset Postgres reads midnight UTC, which is 4:00 AM in Dubai.
+export function dubaiDayStart(isoDate: string): string {
+  return `${isoDate}T00:00:00+04:00`;
 }
 
 // An instant as its Dubai wall-clock { date: "YYYY-MM-DD", time: "HH:MM" } —

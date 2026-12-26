@@ -2,8 +2,16 @@
 // ("yyyy-MM-dd" — pass todayISO() as `today`), so string order is date order.
 
 import { daysUntil } from "@/lib/finance/debts";
-import { formatDate, toDubaiISODate } from "@/lib/format";
+import { addDaysISO, dubaiDayStart, formatDate, toDubaiISODate } from "@/lib/format";
 import type { Task } from "@/lib/types/database";
+
+/**
+ * Touch Base: never contacted, or last contacted 14 or more Dubai days ago, at
+ * any time that day. Counts days the way lastContactLabel does.
+ */
+export function touchBaseFilter(today: string): string {
+  return `last_contacted_at.is.null,last_contacted_at.lt.${dubaiDayStart(addDaysISO(today, -13))}`;
+}
 
 /** Due before today and still open (the today list never holds done tasks). */
 export function isOverdueTask(

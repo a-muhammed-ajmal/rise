@@ -2,7 +2,7 @@
 //
 // Every query filters by user_id itself: the MCP path runs these handlers
 // with a service-role client that bypasses RLS.
-import { addDaysISO } from "@/lib/format";
+import { addDaysISO, dubaiDayStart } from "@/lib/format";
 import { z } from "zod";
 import { dbErr, badInput, type ToolHandlers } from "./shared";
 
@@ -65,7 +65,7 @@ export const whatsappHandlers = {
       .select("id, reminder_type, error, created_at")
       .eq("user_id", userId)
       .eq("status", "failed")
-      .gte("created_at", addDaysISO(today, -7))
+      .gte("created_at", dubaiDayStart(addDaysISO(today, -7)))
       .order("created_at", { ascending: false })
       .limit(10);
 

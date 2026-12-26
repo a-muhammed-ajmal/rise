@@ -4,7 +4,7 @@
 // with a service-role client that bypasses RLS.
 import { z } from "zod";
 import { dbErr, badInput, isOwnedBy, notOwned, DEFAULT_PAGE_SIZE, pageOf, pagedResult, rangeFor, softDeleteRecord, type ToolHandlers } from "./shared";
-import { dateStr, uuid, isoDatetime, ByIdInput, offsetInput } from "./schemas";
+import { dateStr, uuid, sessionDatetime, ByIdInput, offsetInput } from "./schemas";
 
 const LogHabitInput = z.object({
   habit_name: z.string().min(1).max(200),
@@ -72,8 +72,8 @@ const ListHabitLogsInput = z.object({
 // Focus sessions
 const CreateFocusSessionInput = z.object({
   duration_minutes: z.number().int().positive().max(1440),
-  started_at: isoDatetime.optional(),
-  ended_at: isoDatetime.optional().nullable(),
+  started_at: sessionDatetime.optional(),
+  ended_at: sessionDatetime.optional().nullable(),
   task_id: uuid.optional().nullable(),
   notes: z.string().max(2000).optional().nullable(),
 });
@@ -81,8 +81,8 @@ const CreateFocusSessionInput = z.object({
 const UpdateFocusSessionInput = z.object({
   id: uuid,
   duration_minutes: z.number().int().positive().max(1440).optional(),
-  started_at: isoDatetime.optional(),
-  ended_at: isoDatetime.optional().nullable(),
+  started_at: sessionDatetime.optional(),
+  ended_at: sessionDatetime.optional().nullable(),
   notes: z.string().max(2000).optional().nullable(),
   task_id: uuid.optional().nullable(),
 });

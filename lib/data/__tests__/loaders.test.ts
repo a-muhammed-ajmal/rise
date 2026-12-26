@@ -529,7 +529,7 @@ describe("loadProjects / countCompletedFocus", () => {
     const { client, callsOf } = mockClient({ tasks: { count: 2 } });
     expect(await countCompletedFocus(client, "2026-06-23")).toBe(2);
     expect(callsOf("tasks")).toContainEqual(["eq", ["focus_date", "2026-06-23"]]);
-    expect(callsOf("tasks")).toContainEqual(["gte", ["completed_at", "2026-06-23T00:00:00"]]);
+    expect(callsOf("tasks")).toContainEqual(["gte", ["completed_at", "2026-06-23T00:00:00+04:00"]]);
     expect(await countCompletedFocus(mockClient({}).client, "2026-06-23")).toBe(0);
     await expect(countCompletedFocus(mockClient({ tasks: fail }).client, "2026-06-23")).rejects.toThrow("db down");
   });

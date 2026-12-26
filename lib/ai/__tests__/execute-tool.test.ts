@@ -3638,6 +3638,19 @@ describe("executeTool", () => {
       expect(result.message).toContain("25-minute");
     });
 
+    it("reads a time without an offset as Dubai time", async () => {
+      const query = createMockQuery({ id: "f1" });
+      setupMockSupabase({ queries: { focus_sessions: query } });
+      for (const [started_at, ended_at, stored] of [
+        ["2026-06-22T22:00:00", "2026-06-22T22:50:00", { started_at: "2026-06-22T22:00:00+04:00", ended_at: "2026-06-22T22:50:00+04:00" }],
+        ["2026-06-22", null, { started_at: "2026-06-22T00:00:00+04:00", ended_at: null }],
+        ["2026-06-22T18:00:00Z", undefined, { started_at: "2026-06-22T18:00:00Z" }],
+      ]) {
+        await executeTool("create_focus_session", { duration_minutes: 50, started_at, ended_at });
+        expect(query.insert).toHaveBeenLastCalledWith(expect.objectContaining(stored));
+      }
+    });
+
     it("returns badInput for a non-positive duration", async () => {
       setupMockSupabase({});
       const result = await executeTool("create_focus_session", {
@@ -3708,6 +3721,13 @@ describe("executeTool", () => {
       expect(result.success).toBe(true);
       expect(result.message).toContain("Deleted focus session");
       expect(result.message).toContain("restore_record");
+    });
+
+    it("names the session by its start in Dubai time", async () => {
+      const query = createMockQuery({ id: sessionId, started_at: "2026-06-22T20:15:00+00:00" });
+      setupMockSupabase({ queries: { focus_sessions: query } });
+      const result = await executeTool("delete_focus_session", { id: sessionId });
+      expect(result.message).toContain('Deleted focus session: "23/06/2026 12:15 AM"');
     });
 
     it("returns not found when session does not belong to user", async () => {
@@ -5415,8 +5435,8 @@ describe("whatsapp reminder tools", () => {
       expect(result.success).toBe(true);
       expect(result.message).toContain("2 failed sends");
       expect(whatsapp_log.eq).toHaveBeenCalledWith("status", "failed");
-      // 7-day window measured from the Dubai date, not the UTC one.
-      expect(whatsapp_log.gte).toHaveBeenCalledWith("created_at", "2026-06-16");
+      // 7-day window measured from midnight in Dubai, not UTC.
+      expect(whatsapp_log.gte).toHaveBeenCalledWith("created_at", "2026-06-16T00:00:00+04:00");
     });
 
     it("omits the failure clause when there are none", async () => {

@@ -1,4 +1,4 @@
-import { format, parseISO, subDays } from "date-fns";
+import { format, parseISO } from "date-fns";
 
 import { createClient } from "@/lib/supabase/server";
 import { addDaysISO, currentHourDubai, todayDOW, todayISO } from "@/lib/format";
@@ -6,6 +6,7 @@ import { STREAK_WINDOW_DAYS } from "@/lib/wellness/streak";
 import { takeSnapshot } from "@/lib/data/snapshot";
 import { loadProjects, loadTasks } from "@/lib/data/tasks";
 import { loadHomeMoney } from "@/lib/data/home";
+import { touchBaseFilter } from "@/lib/home";
 import { HomeView } from "./home-view";
 
 // Loads the first screen of Home and hands it to HomeView. Six reads run in
@@ -64,9 +65,7 @@ export default async function HomePage() {
       .select("id, name, email, phone, company, stage, last_contacted_at")
       .is("deleted_at", null)
       .neq("type", "personal")
-      .or(
-        `last_contacted_at.is.null,last_contacted_at.lte.${format(subDays(parseISO(today), 14), "yyyy-MM-dd")}`,
-      )
+      .or(touchBaseFilter(today))
       .order("last_contacted_at", { ascending: true, nullsFirst: true })
       .limit(3),
     takeSnapshot("home/tasks", async () => ({

@@ -2,6 +2,7 @@
 // pagination, and the soft-delete / restore primitives.
 import { DELETABLE, type DeletableEntity } from "@/lib/ai/deletable";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { formatDateTime } from "@/lib/format";
 import type { Database } from "@/lib/types/database";
 
 export type ToolResult = { success: boolean; message: string; data?: unknown };
@@ -106,7 +107,9 @@ export function displayValue(row: unknown, column: string): string | null {
 /** "Task: \"Ship it\" (id 4f3a…)" — brief item 11: name plus id, every time. */
 export function describeRecord(entity: DeletableEntity, row: unknown): string {
   const meta = DELETABLE[entity];
-  const label = displayValue(row, meta.display);
+  const value = displayValue(row, meta.display);
+  // A focus session has no name; it is known by when it started.
+  const label = value && meta.display.endsWith("_at") ? formatDateTime(value) : value;
   const id = displayValue(row, "id");
   const named = label ? `"${label}"` : meta.label.toLowerCase();
   return id ? `${named} (id ${id})` : named;

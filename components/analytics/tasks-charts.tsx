@@ -34,6 +34,7 @@ export interface ByPriorityItem {
 }
 
 export interface CompletedPerDayItem {
+  /** DD/MM, ready to show, in day order. Never parse it: `new Date("05/07")` is 7 May. */
   date: string
   count: number
 }
@@ -55,18 +56,18 @@ const PIE_OUTER_RADIUS = 80
 const PIE_PADDING_ANGLE = 3
 
 const STATUS_COLORS: Record<TaskStatus, string> = {
-  todo: "hsl(var(--primary))",
-  in_progress: "hsl(var(--destructive))",
-  blocked: "hsl(var(--destructive))",
-  on_hold: "hsl(var(--muted-foreground))",
-  done: "hsl(var(--chart-2, 142 76% 36%))",
+  todo: "var(--chart-1)",
+  in_progress: "var(--chart-2)",
+  blocked: "var(--destructive)",
+  on_hold: "var(--muted-foreground)",
+  done: "var(--chart-3)",
 }
 
 const PRIORITY_COLORS: Record<TaskPriority, string> = {
   P1: "#EF4444",
   P2: "#CC4400",
   P3: "#3B82F6",
-  P4: "hsl(var(--muted-foreground))",
+  P4: "var(--muted-foreground)",
 }
 
 const STATUS_LABELS: Record<TaskStatus, string> = {
@@ -105,30 +106,13 @@ function taskPriorityLabel(value: unknown): string {
 }
 
 const TOOLTIP_STYLE = {
-  backgroundColor: "hsl(var(--card))",
-  border: "1px solid hsl(var(--border))",
+  backgroundColor: "var(--card)",
+  border: "1px solid var(--border)",
   borderRadius: 8,
   fontSize: 12,
-  color: "hsl(var(--foreground))",
+  color: "var(--foreground)",
   padding: "8px 10px",
 } as const
-
-const formatShortDate = (isoOrDate: string | number | Date) => {
-  const d = new Date(isoOrDate)
-  if (Number.isNaN(d.getTime())) return String(isoOrDate)
-  return d.toLocaleDateString(undefined, { month: "short", day: "numeric" })
-}
-
-const formatFullDate = (isoOrDate: string | number | Date) => {
-  const d = new Date(isoOrDate)
-  if (Number.isNaN(d.getTime())) return String(isoOrDate)
-  return d.toLocaleDateString(undefined, {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  })
-}
 
 const sumCounts = (items: { count: number }[]) => items.reduce((s, it) => s + (it?.count ?? 0), 0)
 
@@ -140,14 +124,12 @@ function CustomTooltip({
   active,
   payload,
   label,
-  labelFormatter,
   valueFormatter,
   title,
 }: {
   active?: boolean
   payload?: ReadonlyArray<{ name?: string | number; dataKey?: unknown; value?: unknown }>
   label?: string | number
-  labelFormatter?: (label: string | number) => string
   valueFormatter?: (value: unknown, name: string) => [string, string]
   title?: string
 }) {
@@ -156,12 +138,12 @@ function CustomTooltip({
   return (
     <div style={TOOLTIP_STYLE}>
       {title ? (
-        <div style={{ fontSize: 12, marginBottom: 6, color: "hsl(var(--muted-foreground))" }}>
+        <div style={{ fontSize: 12, marginBottom: 6, color: "var(--muted-foreground)" }}>
           {title}
         </div>
       ) : label !== undefined ? (
-        <div style={{ fontSize: 12, marginBottom: 6, color: "hsl(var(--muted-foreground))" }}>
-          {labelFormatter ? labelFormatter(label) : String(label)}
+        <div style={{ fontSize: 12, marginBottom: 6, color: "var(--muted-foreground)" }}>
+          {String(label)}
         </div>
       ) : null}
       {payload.map((p, i) => {
@@ -173,8 +155,8 @@ function CustomTooltip({
 
         return (
           <div key={`${name}-${i}`} style={{ display: "flex", justifyContent: "space-between", gap: 12 }}>
-            <div style={{ color: "hsl(var(--foreground))" }}>{formattedName}</div>
-            <div style={{ color: "hsl(var(--foreground))", fontWeight: 600 }}>{formattedValue}</div>
+            <div style={{ color: "var(--foreground)" }}>{formattedName}</div>
+            <div style={{ color: "var(--foreground)", fontWeight: 600 }}>{formattedValue}</div>
           </div>
         )
       })}
@@ -215,19 +197,13 @@ export function TasksCharts({
 }: TasksChartsProps) {
   const prefersReducedMotion = usePrefersReducedMotion()
 
-  const sortedCompletedPerDay = [...completedPerDay].sort((a, b) => {
-    const da = new Date(a.date).getTime()
-    const db = new Date(b.date).getTime()
-    return da - db
-  })
-
   const hasStatusData = byStatus.length > 0 && !byStatus.every((s) => (s.count ?? 0) === 0)
   const hasPriorityData = byPriority.length > 0 && !byPriority.every((p) => (p.count ?? 0) === 0)
   const hasCompletedData =
-    sortedCompletedPerDay.length > 0 && !sortedCompletedPerDay.every((d) => (d.count ?? 0) === 0)
+    completedPerDay.length > 0 && !completedPerDay.every((d) => (d.count ?? 0) === 0)
 
   const totalTasks = sumCounts(byStatus)
-  const totalCompleted = sumCounts(sortedCompletedPerDay)
+  const totalCompleted = sumCounts(completedPerDay)
 
   const numericFormatter = (value: unknown) => {
     const n = Number(value ?? 0)
@@ -336,16 +312,16 @@ export function TasksCharts({
                     margin={{ top: 8, right: 8, left: 0, bottom: 0 }}
                     accessibilityLayer
                   >
-                    <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
+                    <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
                     <XAxis
                       dataKey="priority"
-                      tick={{ fontSize: 12, fill: "hsl(var(--muted-foreground))" }}
+                      tick={{ fontSize: 12, fill: "var(--muted-foreground)" }}
                       tickLine={false}
                       axisLine={false}
                       tickFormatter={taskPriorityLabel}
                     />
                     <YAxis
-                      tick={{ fontSize: 12, fill: "hsl(var(--muted-foreground))" }}
+                      tick={{ fontSize: 12, fill: "var(--muted-foreground)" }}
                       tickLine={false}
                       axisLine={false}
                       allowDecimals={false}
@@ -368,7 +344,7 @@ export function TasksCharts({
                           fill={PRIORITY_COLORS[entry.priority]}
                         />
                       ))}
-                      <LabelList dataKey="count" position="top" fill="hsl(var(--foreground))" fontSize={11} />
+                      <LabelList dataKey="count" position="top" fill="var(--foreground)" fontSize={11} />
                     </Bar>
                   </BarChart>
                 </ResponsiveContainer>
@@ -400,21 +376,20 @@ export function TasksCharts({
               <div style={{ width: "100%", height: CHART_HEIGHT_LINE }}>
                 <ResponsiveContainer width="100%" height="100%">
                   <LineChart
-                    data={sortedCompletedPerDay}
+                    data={completedPerDay}
                     margin={{ top: 8, right: 8, left: 0, bottom: 0 }}
                     accessibilityLayer
                   >
-                    <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+                    <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
                     <XAxis
                       dataKey="date"
-                      tick={{ fontSize: 12, fill: "hsl(var(--muted-foreground))" }}
+                      tick={{ fontSize: 12, fill: "var(--muted-foreground)" }}
                       tickLine={false}
                       axisLine={false}
-                      interval={Math.max(0, Math.floor((sortedCompletedPerDay.length || 1) / 7))}
-                      tickFormatter={(v) => formatShortDate(v)}
+                      interval={Math.max(0, Math.floor((completedPerDay.length || 1) / 7))}
                     />
                     <YAxis
-                      tick={{ fontSize: 12, fill: "hsl(var(--muted-foreground))" }}
+                      tick={{ fontSize: 12, fill: "var(--muted-foreground)" }}
                       tickLine={false}
                       axisLine={false}
                       allowDecimals={false}
@@ -425,8 +400,6 @@ export function TasksCharts({
                           active={active}
                           payload={payload}
                           label={label}
-                          labelFormatter={(lbl) => formatFullDate(lbl)}
-                          title="Tasks Completed"
                           valueFormatter={(value) => [numericFormatter(value), "Completed"]}
                         />
                       )}
@@ -435,11 +408,11 @@ export function TasksCharts({
                       type={prefersReducedMotion ? "linear" : "monotone"}
                       dataKey="count"
                       name="Completed"
-                      stroke="hsl(var(--primary))"
+                      stroke="var(--mod-tasks)"
                       strokeWidth={2}
                       strokeLinecap="round"
                       connectNulls
-                      dot={{ r: 4, fill: "hsl(var(--primary))" }}
+                      dot={{ r: 4, fill: "var(--mod-tasks)" }}
                       activeDot={{ r: 6 }}
                     />
                   </LineChart>

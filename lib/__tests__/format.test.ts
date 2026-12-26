@@ -14,7 +14,9 @@ import {
   display12h,
   isPastDeadline,
   truncateLabel,
+  dubaiDayStart,
   dubaiInstant,
+  toDubaiISODate,
   toDubaiDateTime,
   reminderToISO,
 } from "../format";
@@ -115,6 +117,17 @@ describe("formatTime", () => {
 
   it("formats noon", () => {
     expect(formatTime("2026-06-23T12:00:00")).toBe("12:00 PM");
+  });
+});
+
+describe("a stored moment", () => {
+  it("reads as Dubai's date and time, whatever zone it runs in", () => {
+    // 12:30 AM on 01/07 in Dubai, still 30/06 in UTC.
+    for (const stored of ["2026-06-30T20:30:00+00:00", "2026-06-30T20:30:00.123456+00:00", "2026-06-30T20:30:00Z", "2026-07-01T00:30:00+04:00"]) {
+      expect(formatDate(stored)).toBe("01/07/2026");
+      expect(formatTime(stored)).toBe("12:30 AM");
+      expect(formatDateTime(stored)).toBe("01/07/2026 12:30 AM");
+    }
   });
 });
 
@@ -369,6 +382,11 @@ describe("Dubai date and time", () => {
     expect(dubaiInstant("2026-12-26", "17:00")?.toISOString()).toBe("2026-12-26T13:00:00.000Z");
     expect(dubaiInstant("2026-12-26", "17:00:00")?.toISOString()).toBe("2026-12-26T13:00:00.000Z");
     expect(dubaiInstant("2026-12-26", "nope")).toBeNull();
+  });
+
+  it("starts a Dubai day at 8 PM UTC the evening before", () => {
+    expect(new Date(dubaiDayStart("2026-06-23")).toISOString()).toBe("2026-06-22T20:00:00.000Z");
+    expect(toDubaiISODate(new Date(dubaiDayStart("2026-06-23")))).toBe("2026-06-23");
   });
 
   it("gives back the wall clock, on the Dubai day", () => {

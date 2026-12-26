@@ -19,19 +19,24 @@ export const taskAreas = [
 // ─── New input schemas ────────────────────────────────────────────────────────
 export const uuid = z.string().uuid();
 
-export const isoDatetime = z.string().regex(/^\d{4}-\d{2}-\d{2}(T[\d:.Z+\-]+)?$/);
-
 /**
- * A reminder as an unambiguous instant. The model often leaves the offset out
- * ("2026-12-26T15:00:00"), and Postgres reads such a value as UTC — four hours
- * late in Dubai. No offset means Dubai time; a bare date means 9:00 AM there.
- * A value that already names its zone is kept exactly as given.
+ * A date and time as an unambiguous instant. The model often leaves the offset
+ * out ("2026-12-26T15:00:00"), and Postgres reads such a value as UTC — four
+ * hours late in Dubai. No offset means Dubai time; a bare date means
+ * `bareDateTime` there. A value that already names its zone is kept as given.
  */
-export const reminderDatetime = isoDatetime.transform((value) => {
-  const [date, time] = value.split("T");
-  if (!time) return `${date}T${DEFAULT_REMINDER_TIME}:00+04:00`;
-  return /(Z|[+-]\d{2}(:?\d{2})?)$/.test(time) ? value : `${value}+04:00`;
-});
+const instantInDubai = (bareDateTime: string) =>
+  z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}(T[\d:.Z+\-]+)?$/)
+    .transform((value) => {
+      const [date, time] = value.split("T");
+      if (!time) return `${date}T${bareDateTime}:00+04:00`;
+      return /(Z|[+-]\d{2}(:?\d{2})?)$/.test(time) ? value : `${value}+04:00`;
+    });
+
+export const reminderDatetime = instantInDubai(DEFAULT_REMINDER_TIME);
+export const sessionDatetime = instantInDubai("00:00");
 
 export const ByIdInput = z.object({ id: uuid });
 

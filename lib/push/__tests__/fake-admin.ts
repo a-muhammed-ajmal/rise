@@ -20,14 +20,18 @@ const atLeast = (value: unknown, bound: string): boolean =>
     : comparable(value) >= bound;
 
 function parseOr(expression: string): Filter {
-  // Only the two shapes dispatch.ts writes: a.op.value and and(a.op.value,…).
+  // Only the shapes the app writes: a.op.value and and(a.op.value,…).
   const parts = expression.match(/and\([^)]*\)|[^,]+/g) ?? [];
   const single = (text: string): Filter => {
     const [column, op, ...rest] = text.split(".");
     const value = rest.join(".");
     if (op === "eq") return (row) => comparable(row[column]) === value;
     if (op === "lt") {
-      return (row) => row[column] !== null && comparable(row[column]) < value;
+      return (row) => row[column] !== null && !atLeast(row[column], value);
+    }
+    if (text.endsWith(".is.null")) {
+      const column = text.slice(0, -".is.null".length);
+      return (row) => row[column] === null;
     }
     throw new Error(`Unsupported filter: ${text}`);
   };
