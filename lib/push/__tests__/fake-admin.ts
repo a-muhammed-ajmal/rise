@@ -1,4 +1,4 @@
-// An in-memory stand-in for the service-role client. It applies the filters it
+// An in-memory stand-in for the Supabase client. It applies the filters it
 // is given, so a test fails when a query forgets user_id or deleted_at instead
 // of only when a call is missing, and it enforces the claim's unique index.
 
@@ -38,11 +38,12 @@ export class FakeAdmin {
   readonly tables: Record<string, Row[]>;
   /** Tables whose every query fails. */
   readonly broken = new Set<string>();
-  /** Tables whose next query fails, once per entry. */
+  /** Tables whose next query fails, once per entry: "tasks" or "tasks:update". */
   readonly failNext: string[] = [];
   /** Which tables were read or written, in order. */
   readonly calls: string[] = [];
   private nextId = 1;
+  private lastStamp = 0;
 
   constructor(tables: Record<string, Row[]> = {}) {
     this.tables = tables;
@@ -50,6 +51,12 @@ export class FakeAdmin {
 
   get client(): SupabaseClient<Database> {
     return this as never;
+  }
+
+  /** now() of a new transaction: later than the last one, on a frozen clock too. */
+  private stamp(): string {
+    this.lastStamp = Math.max(Date.now(), this.lastStamp + 1);
+    return new Date(this.lastStamp).toISOString();
   }
 
   rows(table: string): Row[] {
@@ -60,11 +67,14 @@ export class FakeAdmin {
   from(table: string) {
     this.calls.push(table);
     const filters: Filter[] = [];
-    let action: "select" | "insert" | "update" | "delete" = "select";
+    let action: "select" | "insert" | "upsert" | "update" | "delete" = "select";
     let values: Row = {};
+    let newRows: Row[] = [];
 
     const run = (): Result => {
-      const failing = this.failNext.indexOf(table);
+      const failing = this.failNext.findIndex(
+        (entry) => entry === table || entry === `${table}:${action}`,
+      );
       if (failing >= 0) this.failNext.splice(failing, 1);
       if (failing >= 0 || this.broken.has(table)) {
         return { data: null, error: { message: `${table} is unavailable` } };
@@ -78,9 +88,22 @@ export class FakeAdmin {
         rows.push(row);
         return { data: [row], error: null };
       }
+      if (action === "upsert") {
+        // ON CONFLICT (id) DO NOTHING: only the rows that went in come back.
+        const now = this.stamp();
+        const inserted = newRows
+          .filter((row) => !rows.some((r) => r.id === row.id))
+          .map((row): Row => ({ created_at: now, updated_at: now, ...row }));
+        rows.push(...inserted);
+        return { data: inserted, error: null };
+      }
       const matches = rows.filter((row) => filters.every((f) => f(row)));
       if (action === "update") {
-        for (const row of matches) Object.assign(row, values);
+        // Like the tasks_updated_at trigger.
+        const now = this.stamp();
+        for (const row of matches) {
+          Object.assign(row, "updated_at" in row && { updated_at: now }, values);
+        }
       }
       if (action === "delete") {
         this.tables[table] = rows.filter((row) => !matches.includes(row));
@@ -104,13 +127,27 @@ export class FakeAdmin {
         values = row;
         return query;
       },
+      upsert: (
+        list: Row[],
+        options: { onConflict: string; ignoreDuplicates: boolean },
+      ) => {
+        if (options.onConflict !== "id" || !options.ignoreDuplicates) {
+          throw new Error("Only ON CONFLICT (id) DO NOTHING is supported");
+        }
+        action = "upsert";
+        newRows = list;
+        return query;
+      },
       delete: () => {
         action = "delete";
         return query;
       },
+      order: () => query,
       eq: (column: string, value: unknown) => add((r) => r[column] === value),
       neq: (column: string, value: unknown) => add((r) => r[column] !== value),
       is: (column: string, value: null) => add((r) => (r[column] ?? null) === value),
+      not: (column: string, op: "is", value: null) =>
+        add((r) => op === "is" && (r[column] ?? null) !== value),
       in: (column: string, list: unknown[]) => add((r) => list.includes(r[column])),
       gte: (column: string, value: string) =>
         add((r) => r[column] != null && comparable(r[column]) >= value),

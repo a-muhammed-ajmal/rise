@@ -19,7 +19,7 @@ The AI isn't just a chatbot. It can create a task, log an expense, mark a habit 
 | Module | What it does |
 | --- | --- |
 | **Dashboard** | Daily overview — tasks due, habits to log, goal progress, and recent transactions at a glance |
-| **Productivity** | Tasks with priority, due dates, subtasks, tags, attachments. Filter tabs (Today / All / Done), sort, group, and list / grid / calendar views |
+| **Productivity** | Tasks with priority, due dates, repeats, subtasks, tags, attachments. Filter tabs (Today / All / Done), sort, group, and list / grid / calendar views |
 | **Projects** | Dedicated workspace with 8 fixed category tabs (personal, professional, financial, wellness, relationship, vision, legal, default); project cards per category; task drill-down per project; Area field on tasks filters the project dropdown |
 | **Finance** | AED income/expense/transfer ledger with category budgets, debt tracking, live wallet balances, and a net-worth summary (wallets + owed to you − you owe) |
 | **Wellness** | Habit tracker with daily/weekly schedules, reminder times, streak logic, and 30-day progress view |
@@ -161,7 +161,7 @@ Not scheduled through `pg_cron`: set the cadence under
 | Auth | Google OAuth via Supabase; single-user gate via `ALLOWED_USER_EMAIL` |
 | PWA | Service worker (`sw.js`) + Web Push at the exact minute (`web-push`, scheduled by pg_cron) |
 | Charts | Recharts |
-| Testing | Vitest 4 + Testing Library (1679 tests, 96.76% line coverage) + Playwright |
+| Testing | Vitest 4 + Testing Library (1755 tests, 97.25% line coverage) + Playwright |
 | Hosting | Vercel (Fluid Compute) |
 
 ---
@@ -555,9 +555,9 @@ curl -s https://<your-app>/api/mcp \
 
 | Metric | Value |
 | --- | --- |
-| Test count | 1679 passing across 85 test files |
-| Line coverage | 96.76% on `lib/**` |
+| Test count | 1755 passing across 88 test files |
+| Line coverage | 97.25% on `lib/**` |
 | DB tables | 33 (RLS enabled on all) |
 | AI tools | 91 (65 AUTO + 17 REVERSIBLE + 9 APPROVAL) |
 | Migrations | 28 files (001–023 plus 5 timestamped migrations: 3 hardening, 1 `avatars` bucket, 1 push reminders) |
-| Last phase | Phase 38 — Phone reminders at the exact time |
+| Last phase | Phase 39 — Repeating tasks repeat |

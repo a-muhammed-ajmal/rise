@@ -337,8 +337,11 @@ export function ProductivityView({
 
   async function handleReopen(id: string) {
     try {
-      await reopenTask(id);
-      toast.success("Task reopened");
+      const removed = await reopenTask(id);
+      toast.success("Task reopened", {
+        description:
+          removed > 0 ? "Its next occurrence was removed." : undefined,
+      });
     } catch (error) {
       console.error("[productivity] reopen failed:", error);
       toast.error("Couldn't reopen the task. Please try again.");

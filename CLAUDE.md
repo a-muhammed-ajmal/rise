@@ -12,7 +12,7 @@ RISE is a single-user personal AI operating system that consolidates task manage
 
 - **Zero Regressions:** Ensure all 8 core functional modules render and operate error-free across updates.
 - **Architectural Parity:** Extend or remediate capabilities matching localized component and hook implementation styles.
-- **Testing Standard:** Maintain ≥ 85% Vitest line coverage strictly inside `lib/**` paths (excluding `lib/types/`). Current: 1679 tests, 96.76% lines — target met. The largest remaining gaps are `use-tasks.ts` (62.28%) and `use-is-desktop.ts` (0%).
+- **Testing Standard:** Maintain ≥ 85% Vitest line coverage strictly inside `lib/**` paths (excluding `lib/types/`). Current: 1755 tests, 97.25% lines — target met. The largest remaining gaps are `use-tasks.ts` (69.72%) and `use-is-desktop.ts` (0%).
 - **Authorization Verification:** Enforce explicit confirmation dialog gates for destructive AI assistant operations—never bypass `APPROVAL_TOOLS`.
 
 ## Tech Stack & Core Constraints
@@ -245,6 +245,13 @@ mistaken for a complete one. Helpers: `pageOf` / `pagedResult` / `rangeFor`.
 - `remember_user_fact`: Writes to both `user_profile.facts` (JSONB column, drives profile context) AND `ai_memory` vector store via `storeMemory()` (drives semantic `recall_memories()`).
 - `recall_memories`: Merges `user_profile.facts` (all entries returned with `similarity: 1`, highest priority) and semantic `ai_memory` vector results — profile facts always rank first regardless of actual relevance.
 - `update_task`'s `is_focus` param ports the UI's exact Today's Focus rule server-side (`task-popup.tsx`'s `handleToggleFocus`): turning it on is rejected if the task's effective `due_date` is in the future, or if 3 tasks are already focused today (`is_focus=true AND focus_date=today`); turning it off is unconditional. The dead `is_starred` param was removed from the schema — the DB column and `use-tasks.ts` sort still reference it, but nothing in the UI sets it.
+- **Completing a task goes through `completeTasks()` in `lib/tasks/completion.ts`, never through a bare `status: "done"` update** — `complete_task`, `bulk_complete_tasks`, `update_task` and `create_task` with `status: "done"`, and every screen. It sets `completed_at` and adds the next occurrence of a repeating task. Undo and Reopen go through `restoreTasks()`. The rules:
+  - Each occurrence is its own row, so the finished one keeps its place on the Done tab. The next row's id is a UUIDv5 of the finished task's id (`nextTaskId()`), which is what stops two devices from adding two.
+  - The next row is saved *before* the task is marked done, and stays if that second step fails: a lost answer looks like a failure, and removing it could end the series without a word.
+  - Undo takes the next row back only while `updated_at = created_at`, i.e. nobody has changed it. An edited or finished one stays.
+  - Completing again replaces a taken-back row with a fresh one. That is the one real `DELETE` on `tasks` outside `purge_record`, limited to that id, in the recycle bin and not done.
+  - Overdue occurrences are skipped and count toward `COUNT`.
+- Recurrence rules from the assistant must pass `isSupportedRule()`: `parseRule()` drops parts it does not know (`BYDAY=1MO`, `BYSETPOS`), so such a rule would repeat on the wrong days. `BYMONTHDAY` is written by `nextOccurrence()` only, to return to the 31st after a shorter month.
 - `duplicate_task`: copies due date/time, project, area, priority, labels and estimated time; resets `status` (done→todo), `recurrence`, `reminder`, `is_focus`/`focus_date`, and `subtasks` on the copy.
 - `update_habit_log` is the only handler that branches on a Postgres error code: a `23505` on a `logged_date` move (colliding with another live log for the same habit/day) returns a friendly message instead of the generic `dbErr()`.
 - `create_transfer`/`create_adjustment` insert into `transactions` with the exact shape the wallet UI already writes (`transfer-form.tsx`, `use-payment-methods.ts`'s `adjustBalance`) — `type: "transfer"` moves a positive `amount` between two owned `payment_methods` (self-transfer rejected by a zod `.refine()`); `type: "adjustment"` writes a signed delta with a required `reason` as `description`.
@@ -419,8 +426,11 @@ lib/
   home.ts                   Home helpers: splitTodayTasks() (Overdue / Due today), lastContactLabel(), goalTargetLabel()
   tasks/view-options.ts     Tasks page: TAB_VIEW_CONFIG (sorts/groups each tab offers + defaults), sortTasks(),
                             groupTasks() (fixed section order, Dubai dates), countOverdue(), parseViewOptions()
+  tasks/completion.ts       completeTasks() / restoreTasks() — the only way to complete, undo or reopen a task;
+                            adds and takes back the next occurrence of a repeating one. Shared by app and assistant
   tasks/complete-with-undo.ts completeWithUndo() — every "mark complete" (Tasks, Home, Projects, popup): 6 s toast with
-                            an Undo that restores each task's earlier status; statusBeforeComplete()
+                            the next date of a repeating task and an Undo that restores each task's earlier status;
+                            statusBeforeComplete()
   wellness/streak.ts        habitStreak() — consecutive completed scheduled days back from yesterday, Dubai dates;
                             used by Home and the Wellness page, which both load STREAK_WINDOW_DAYS (30) of logs,
                             so a longer streak reads "30+"
@@ -428,6 +438,8 @@ lib/
   avatar-image.ts           shrinkAvatar() — browser-side 512 px JPEG before upload (GIF passes through)
   avatar-storage.ts         ensureAvatarBucket() — /api/profile/avatar creates/fixes the public bucket itself, so no policies are needed
   area-colors.ts            AREA_META / AREA_LIST / areaTint() — life-area colors as --area-* CSS tokens
+  recurrence.ts             RRULE subset: parseRule() / formatRule(), nextOccurrence() (next date + remaining rule),
+                            isSupportedRule() for new rules, describeRecurrence()
   task-attachments.ts       Private-bucket attachment helpers: attachmentPath() recovers legacy object keys
   utils.ts                  cn() utility (twMerge + clsx) and general class utilities
 

@@ -13,6 +13,8 @@ vi.mock("@/lib/ai/memory", () => ({
 import { executeTool } from "../execute-tool";
 import { createClient } from "@/lib/supabase/server";
 import { retrieveMemories, retrieveUserFacts } from "@/lib/ai/memory";
+import { FakeAdmin, type Row } from "@/lib/push/__tests__/fake-admin";
+import { nextTaskId } from "@/lib/tasks/completion";
 
 const mockUser = { id: "user-123" };
 
@@ -439,21 +441,21 @@ describe("executeTool", () => {
   });
 
   describe("complete_task", () => {
-    it("marks a task as done", async () => {
-      const query = createMockQuery();
-      query.single = vi
-        .fn()
-        .mockResolvedValue({ data: { title: "Done task" }, error: null });
-      setupMockSupabase({ queries: { tasks: query } });
+    it("returns badInput for invalid id", async () => {
+      setupMockSupabase({});
+      const result = await executeTool("complete_task", { task_id: "nope" });
+      expect(result.success).toBe(false);
+      expect(result.message).toContain("Invalid input");
+    });
 
+    it("returns error on Supabase failure", async () => {
+      const query = createMockQuery(null, { message: "db down" });
+      setupMockSupabase({ queries: { tasks: query } });
       const result = await executeTool("complete_task", {
         task_id: "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11",
       });
-      expect(result.success).toBe(true);
-      expect(result.message).toContain("Done task");
-      expect(query.update).toHaveBeenCalledWith(
-        expect.objectContaining({ status: "done" }),
-      );
+      expect(result.success).toBe(false);
+      expect(result.message).toBe("Something went wrong. Please try again.");
     });
   });
 
@@ -1168,26 +1170,223 @@ describe("executeTool", () => {
     });
   });
 
-  describe("bulk_complete_tasks", () => {
-    it("completes multiple tasks", async () => {
-      const query = createMockQuery();
-      Object.defineProperty(query, "then", {
-        value: (resolve: (v: unknown) => void) =>
-          Promise.resolve({ data: null, error: null }).then(resolve),
-        writable: true,
-        configurable: true,
-      });
-      setupMockSupabase({ queries: { tasks: query } });
+  // Every way the assistant can complete a task, against an in-memory table, so
+  // that what ends up in it is checked and not only which calls were made.
+  describe("completing tasks", () => {
+    const A = "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11";
+    const B = "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a12";
+    const C = "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a13";
+    const row = (over: Row = {}): Row => ({
+      id: A,
+      user_id: mockUser.id,
+      title: "Take medicine",
+      status: "todo",
+      priority: "P1",
+      due_date: "2026-06-23",
+      due_time: "21:00:00",
+      completed_at: null,
+      recurrence: "FREQ=DAILY",
+      reminder: null,
+      deleted_at: null,
+      ...over,
+    });
+    const table = (...tasks: Row[]) => new FakeAdmin({ tasks });
+    const call = (db: FakeAdmin, tool: string, input: Record<string, unknown>) =>
+      executeTool(tool, input, { supabase: db.client, userId: mockUser.id });
+    const find = (db: FakeAdmin, id: string) =>
+      db.rows("tasks").find((task) => task.id === id);
 
-      const result = await executeTool("bulk_complete_tasks", {
-        task_ids: [
-          "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11",
-          "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a12",
-          "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a13",
-        ],
+    describe("complete_task", () => {
+      it("completes the task and names the next occurrence", async () => {
+        const db = table(row());
+        const result = await call(db, "complete_task", { task_id: A });
+        expect(result).toEqual({
+          success: true,
+          message:
+            'Completed task: "Take medicine". "Take medicine" repeats — next one: Tomorrow at 9:00 PM',
+          data: { next: [expect.objectContaining({ id: await nextTaskId(A) })] },
+        });
+        expect(find(db, A)).toMatchObject({
+          status: "done",
+          completed_at: "2026-06-23T12:00:00.000Z",
+        });
+        expect(find(db, await nextTaskId(A))).toMatchObject({
+          status: "todo",
+          due_date: "2026-06-24",
+        });
       });
-      expect(result.success).toBe(true);
-      expect(result.message).toContain("3 tasks");
+
+      it("says nothing about repeating for a one-off task", async () => {
+        const db = table(row({ recurrence: null }));
+        const result = await call(db, "complete_task", { task_id: A });
+        expect(result.message).toBe('Completed task: "Take medicine"');
+        expect(db.rows("tasks")).toHaveLength(1);
+      });
+
+      it("refuses a task that is done already or belongs to someone else", async () => {
+        const db = table(row({ status: "done" }), row({ id: B, user_id: "user-2" }));
+        for (const task_id of [A, B, C]) {
+          const result = await call(db, "complete_task", { task_id });
+          expect(result.success).toBe(false);
+          expect(result.message).toContain("already completed");
+        }
+        expect(db.rows("tasks")).toHaveLength(2);
+      });
+    });
+
+    describe("bulk_complete_tasks", () => {
+      it("completes them and adds the next ones", async () => {
+        const db = table(
+          row(),
+          row({ id: B, title: "Water plants" }),
+          row({ id: C, recurrence: null }),
+        );
+        const result = await call(db, "bulk_complete_tasks", { task_ids: [A, B, C] });
+        expect(result.success).toBe(true);
+        expect(result.message).toBe(
+          "Completed 3 tasks. 2 of them repeat, and their next ones were added",
+        );
+        expect(db.rows("tasks")).toHaveLength(5);
+      });
+
+      it("reports only the ones it really completed", async () => {
+        const db = table(row({ recurrence: null }), row({ id: B, status: "done" }));
+        const result = await call(db, "bulk_complete_tasks", { task_ids: [A, A, B, C] });
+        expect(result.message).toBe("Completed 1 task (2 already done or not found)");
+
+        const again = await call(db, "bulk_complete_tasks", { task_ids: [A, B] });
+        expect(again.success).toBe(false);
+        expect(again.message).toContain("No open tasks found");
+      });
+
+      it("returns error on Supabase failure", async () => {
+        const db = table(row());
+        db.broken.add("tasks");
+        const result = await call(db, "bulk_complete_tasks", { task_ids: [A] });
+        expect(result.success).toBe(false);
+        expect(result.message).toBe("Something went wrong. Please try again.");
+      });
+    });
+
+    describe("update_task with a status", () => {
+      it("done completes the task, with its other changes in the next one", async () => {
+        const db = table(row());
+        const result = await call(db, "update_task", {
+          id: A,
+          status: "done",
+          title: "Take vitamins",
+          due_time: "08:00",
+        });
+        expect(result.success).toBe(true);
+        expect(result.message).toBe(
+          'Updated task: "Take vitamins". "Take vitamins" repeats — next one: Tomorrow at 8:00 AM',
+        );
+        expect(find(db, A)).toMatchObject({
+          status: "done",
+          completed_at: "2026-06-23T12:00:00.000Z",
+        });
+        expect(find(db, await nextTaskId(A))).toMatchObject({
+          title: "Take vitamins",
+          due_date: "2026-06-24",
+          due_time: "08:00",
+        });
+      });
+
+      it("done alone is enough, and refused the second time", async () => {
+        const db = table(row({ recurrence: null }));
+        const first = await call(db, "update_task", { id: A, status: "done" });
+        expect(first.message).toBe('Updated task: "Take medicine"');
+        const second = await call(db, "update_task", { id: A, status: "done" });
+        expect(second.success).toBe(false);
+        // With another change it is an ordinary update of a finished task.
+        const third = await call(db, "update_task", { id: A, status: "done", priority: "P3" });
+        expect(third).toMatchObject({ success: true, message: 'Updated task: "Take medicine"' });
+      });
+
+      it("an open status reopens the task and takes the next one back", async () => {
+        const db = table(row());
+        await call(db, "complete_task", { task_id: A });
+        const result = await call(db, "update_task", { id: A, status: "in_progress" });
+        expect(result.success).toBe(true);
+        expect(find(db, A)).toMatchObject({ status: "in_progress", completed_at: null });
+        expect(find(db, await nextTaskId(A))?.deleted_at).not.toBeNull();
+      });
+
+      it("leaves the completion time alone when no status is given", async () => {
+        const db = table(row({ status: "done", completed_at: "2026-06-22T10:00:00.000Z" }));
+        await call(db, "update_task", { id: A, title: "Renamed" });
+        expect(find(db, A)).toMatchObject({
+          title: "Renamed",
+          status: "done",
+          completed_at: "2026-06-22T10:00:00.000Z",
+        });
+      });
+
+      it("returns error when the completion fails", async () => {
+        const db = table(row());
+        db.failNext.push("tasks:select");
+        const result = await call(db, "update_task", { id: A, status: "done", title: "X" });
+        expect(result.success).toBe(false);
+        expect(result.message).toBe("Something went wrong. Please try again.");
+      });
+    });
+
+    it("refuses a repeat it could not keep, and says what is possible", async () => {
+      const db = table(row());
+      const recurrence = "FREQ=MONTHLY;BYDAY=1MO";
+      for (const result of [
+        await call(db, "create_task", { title: "Report", recurrence }),
+        await call(db, "update_task", { id: A, recurrence }),
+      ]) {
+        expect(result.success).toBe(false);
+        expect(result.message).toContain("BYDAY=MO,TU,... (WEEKLY only)");
+      }
+      expect(db.rows("tasks")).toMatchObject([{ recurrence: "FREQ=DAILY" }]);
+      const cleared = await call(db, "update_task", { id: A, recurrence: null });
+      expect(cleared.success).toBe(true);
+    });
+
+    it("checks a day of the month against the due date the task will have", async () => {
+      const db = table(row({ due_date: "2026-06-30", recurrence: null }));
+      const set = (input: Record<string, unknown>) =>
+        call(db, "update_task", { id: A, ...input });
+      const on = (day: number) => ({ recurrence: `FREQ=MONTHLY;BYMONTHDAY=${day}` });
+      expect((await set(on(1))).success).toBe(false);
+      expect((await set({ ...on(1), due_date: "2026-07-01" })).success).toBe(true);
+      expect((await set({ ...on(31), due_date: null })).success).toBe(false);
+      // The 31st, on the last day of a shorter month.
+      await set({ due_date: "2026-06-30" });
+      expect((await set(on(31))).success).toBe(true);
+      expect((await call(db, "create_task", { title: "Rent", ...on(1) })).success).toBe(false);
+    });
+
+    describe("create_task as done", () => {
+      it("records when it was completed and adds the next one", async () => {
+        const db = table();
+        const result = await call(db, "create_task", {
+          title: "Gym",
+          status: "done",
+          due_date: "2026-06-23",
+          recurrence: "FREQ=WEEKLY",
+        });
+        expect(result.success).toBe(true);
+        expect(result.message).toBe(
+          'Created completed task: "Gym". "Gym" repeats — next one: 30/06/2026',
+        );
+        expect(db.rows("tasks")).toMatchObject([
+          { status: "done", completed_at: "2026-06-23T12:00:00.000Z" },
+          { status: "todo", due_date: "2026-06-30" },
+        ]);
+      });
+
+      it("says so when the task was added but not completed", async () => {
+        const db = table();
+        db.failNext.push("tasks:select");
+        const result = await call(db, "create_task", { title: "Gym", status: "done" });
+        expect(result.success).toBe(true);
+        expect(result.message).toContain("could not be marked done");
+        expect(db.rows("tasks")).toMatchObject([{ status: "todo" }]);
+      });
     });
   });
 
@@ -4254,7 +4453,7 @@ describe("executeTool with injected ToolContext", () => {
   });
 
   it("scopes writes to the injected userId", async () => {
-    const tasksQuery = createMockQuery({ title: "Done task" });
+    const tasksQuery = createMockQuery([{ id: "t1", title: "Done task" }]);
     const injectedSupabase = { from: vi.fn(() => tasksQuery) };
     const result = await executeTool(
       "complete_task",

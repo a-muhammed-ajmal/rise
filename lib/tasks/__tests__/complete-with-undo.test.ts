@@ -58,7 +58,7 @@ describe("completeWithUndo", () => {
   });
 
   it("completes one task and offers Undo with its title", async () => {
-    const complete = vi.fn().mockResolvedValue(undefined);
+    const complete = vi.fn().mockResolvedValue([]);
     const restore = vi.fn().mockResolvedValue(undefined);
     const onChange = vi.fn();
 
@@ -84,13 +84,47 @@ describe("completeWithUndo", () => {
     expect(restore).not.toHaveBeenCalled();
   });
 
+  it("says when a repeating task comes back", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-26T12:00:00Z") });
+    const next = (id: string, date: string, time: string | null) => ({
+      id,
+      title: "Take medicine",
+      date,
+      time,
+    });
+    const description = async (ids: string[], added: ReturnType<typeof next>[]) => {
+      await completeWithUndo({
+        ids,
+        tasks: rows,
+        complete: vi.fn().mockResolvedValue(added),
+        restore: vi.fn(),
+      });
+      const options: unknown = toastSuccess.mock.lastCall?.[1];
+      return Reflect.get(Object(options), "description");
+    };
+    const tomorrow = next("n1", "2026-12-27", "21:00:00");
+
+    expect(await description(["a"], [tomorrow])).toBe("Next: Tomorrow at 9:00 PM");
+    expect(await description(["a"], [next("n1", "2027-01-26", null)])).toBe(
+      "Next: 26/01/2027",
+    );
+    expect(await description(["a"], [])).toBeUndefined();
+    expect(await description(["a", "b"], [tomorrow])).toBe(
+      "1 repeats, and its next one was added",
+    );
+    expect(
+      await description(["a", "b"], [tomorrow, next("n2", "2026-12-28", null)]),
+    ).toBe("2 repeat, and their next ones were added");
+    vi.useRealTimers();
+  });
+
   it("Undo restores the status the task had and confirms", async () => {
     const restore = vi.fn().mockResolvedValue(undefined);
     const onChange = vi.fn();
     await completeWithUndo({
       ids: ["a"],
       tasks: rows,
-      complete: vi.fn().mockResolvedValue(undefined),
+      complete: vi.fn().mockResolvedValue([]),
       restore,
       onChange,
     });
@@ -108,7 +142,7 @@ describe("completeWithUndo", () => {
     await completeWithUndo({
       ids: ["a", "b", "c"],
       tasks: rows,
-      complete: vi.fn().mockResolvedValue(undefined),
+      complete: vi.fn().mockResolvedValue([]),
       restore,
     });
     expect(toastSuccess).toHaveBeenCalledWith(
@@ -131,7 +165,7 @@ describe("completeWithUndo", () => {
     await completeWithUndo({
       ids: ["z"],
       tasks: [{ id: "z", title: long, status: "todo" }],
-      complete: vi.fn().mockResolvedValue(undefined),
+      complete: vi.fn().mockResolvedValue([]),
       restore: vi.fn(),
     });
     expect(toastSuccess.mock.lastCall?.[0]).toBe(
@@ -142,7 +176,7 @@ describe("completeWithUndo", () => {
     await completeWithUndo({
       ids: ["missing"],
       tasks: rows,
-      complete: vi.fn().mockResolvedValue(undefined),
+      complete: vi.fn().mockResolvedValue([]),
       restore,
     });
     expect(toastSuccess.mock.lastCall?.[0]).toBe("Task completed");
@@ -182,7 +216,7 @@ describe("completeWithUndo", () => {
     await completeWithUndo({
       ids: ["b"],
       tasks: rows,
-      complete: vi.fn().mockResolvedValue(undefined),
+      complete: vi.fn().mockResolvedValue([]),
       restore: vi.fn().mockRejectedValue(new Error("db down")),
     });
     pressUndo();

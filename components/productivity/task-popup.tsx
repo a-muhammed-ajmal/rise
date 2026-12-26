@@ -202,6 +202,26 @@ export function TaskPopup({ task, projects, defaultProjectId, onClose, onCreate,
   const [attachments, setAttachments] = useState<TaskAttachment[]>(liveTask?.attachments ?? [])
   const [uploading, setUploading] = useState(false)
 
+  /** The fields as they stand in the popup. */
+  const edited = {
+    title: title.trim(),
+    description: description.trim() || null,
+    priority,
+    area,
+    project_id: projectId || null,
+    due_date: dueDate || null,
+    due_time: dueTime || null,
+    recurrence: repeat === 'none' ? null : repeat,
+    reminder: reminderToISO(reminderDate, reminderTime),
+    estimated_time: estimatedMinutes ? parseInt(estimatedMinutes, 10) : null,
+    labels,
+    subtasks,
+    attachments,
+  }
+  const [openedWith] = useState(() => JSON.stringify(edited))
+  // Whether this popup has written fields itself, so openedWith is out of date.
+  const hasWritten = useRef(false)
+
   // ── UI state ─────────────────────────────────────────────────────────────
   const [showDatePicker, setShowDatePicker] = useState(false)
   const [showReminderPicker, setShowReminderPicker] = useState(false)
@@ -242,6 +262,7 @@ export function TaskPopup({ task, projects, defaultProjectId, onClose, onCreate,
   // Used only for file upload (storage op must be linked immediately)
   function commitImmediate(patch: Partial<Task>) {
     if (liveTask) {
+      hasWritten.current = true
       updateTask(liveTask.id, patch)
         .then(() => refresh?.())
         .catch((err: Error) => {
@@ -252,25 +273,10 @@ export function TaskPopup({ task, projects, defaultProjectId, onClose, onCreate,
 
   async function handleSave() {
     if (!liveTask) return
-    const t = title.trim()
-    if (!t) { toast.error('Task title is required'); return }
+    if (!edited.title) { toast.error('Task title is required'); return }
     setSaving(true)
     try {
-      await updateTask(liveTask.id, {
-        title: t,
-        description: description.trim() || null,
-        priority,
-        area,
-        project_id: projectId || null,
-        due_date: dueDate || null,
-        due_time: dueTime || null,
-        recurrence: repeat === 'none' ? null : repeat,
-        reminder: reminderToISO(reminderDate, reminderTime),
-        estimated_time: estimatedMinutes ? parseInt(estimatedMinutes, 10) : null,
-        labels,
-        subtasks,
-        attachments,
-      })
+      await updateTask(liveTask.id, edited)
       refresh?.()
       toast.success('Task updated')
       onClose()
@@ -441,10 +447,24 @@ export function TaskPopup({ task, projects, defaultProjectId, onClose, onCreate,
   async function handleComplete() {
     if (!liveTask) return
     setCompleting(true)
+    const title = edited.title || liveTask.title
+    // What was changed here is saved first: the next occurrence of a repeating
+    // task is made from the stored one.
+    if (hasWritten.current || JSON.stringify(edited) !== openedWith) {
+      hasWritten.current = true
+      try {
+        await updateTask(liveTask.id, { ...edited, title })
+      } catch (error) {
+        console.error('[task-popup] save before completing failed:', error)
+        toast.error("Couldn't save your changes, so the task is still open. Please try again.")
+        setCompleting(false)
+        return
+      }
+    }
     // The popup closes at once, so Undo refreshes the parent's list itself.
     const done = await completeWithUndo({
       ids: [liveTask.id],
-      tasks: [liveTask],
+      tasks: [{ ...liveTask, title }],
       complete: ([id]) => completeTask(id),
       restore: restoreTasks,
       onChange: () => refresh?.(),
@@ -456,11 +476,19 @@ export function TaskPopup({ task, projects, defaultProjectId, onClose, onCreate,
     onClose()
   }
 
-  function handleReopen() {
+  async function handleReopen() {
     if (!liveTask) return
-    reopenTask(liveTask.id)
-    refresh?.()
-    setCompleting(false)
+    try {
+      const removed = await reopenTask(liveTask.id)
+      refresh?.()
+      setCompleting(false)
+      toast.success('Task reopened', {
+        description: removed > 0 ? 'Its next occurrence was removed.' : undefined,
+      })
+    } catch (error) {
+      console.error('[task-popup] reopen failed:', error)
+      toast.error("Couldn't reopen the task. Please try again.")
+    }
   }
 
   function handleCopyLink() {
@@ -494,26 +522,10 @@ export function TaskPopup({ task, projects, defaultProjectId, onClose, onCreate,
   async function handleFormSubmit(e: React.FormEvent) {
     e.preventDefault()
     if (!isCreate) return
-    const t = title.trim()
-    if (!t) return
+    if (!edited.title) return
     setSaving(true)
     try {
-      await onCreate({
-        title: t,
-        description: description.trim() || null,
-        priority,
-        status: 'todo',
-        due_date: dueDate || null,
-        due_time: dueTime || null,
-        recurrence: repeat === 'none' ? null : repeat,
-        reminder: reminderToISO(reminderDate, reminderTime),
-        estimated_time: estimatedMinutes ? parseInt(estimatedMinutes, 10) : null,
-        project_id: projectId || null,
-        area,
-        labels,
-        subtasks,
-        attachments,
-      })
+      await onCreate({ ...edited, status: 'todo' })
       onClose()
     } catch {
       toast.error('Failed to add task')
@@ -526,7 +538,7 @@ export function TaskPopup({ task, projects, defaultProjectId, onClose, onCreate,
   const activeSubtasks = subtasks.filter((s) => !s.done)
   const doneSubtaskList = subtasks.filter((s) => s.done)
 
-  const isCompleted = (liveTask?.is_completed ?? false) || completing
+  const isCompleted = liveTask?.status === 'done' || completing
 
   const dueSummary = dueDate
     ? `${formatRelativeDate(dueDate)}${dueTime ? ` · ${display12h(dueTime)}` : ''}`
@@ -550,23 +562,9 @@ export function TaskPopup({ task, projects, defaultProjectId, onClose, onCreate,
     <>
       <ResponsiveModal ariaLabel={isCreate ? 'Add task' : 'Task detail'} open onOpenChange={(v) => {
         if (!v) {
-          if (isCreate && title.trim()) {
-            onCreate({
-              title: title.trim(),
-              description: description.trim() || null,
-              priority,
-              status: 'todo',
-              due_date: dueDate || null,
-              due_time: dueTime || null,
-              recurrence: repeat === 'none' ? null : repeat,
-              reminder: reminderToISO(reminderDate, reminderTime),
-              estimated_time: estimatedMinutes ? parseInt(estimatedMinutes, 10) : null,
-              project_id: projectId || null,
-              area,
-              labels,
-              subtasks,
-              attachments,
-            }).catch(() => toast.error('Failed to add task'))
+          if (isCreate && edited.title) {
+            onCreate({ ...edited, status: 'todo' })
+              .catch(() => toast.error('Failed to add task'))
           }
           onClose()
         }
@@ -632,6 +630,8 @@ export function TaskPopup({ task, projects, defaultProjectId, onClose, onCreate,
                   <button
                     type="button"
                     onClick={isCompleted ? handleReopen : handleComplete}
+                    // A second tap must not reopen a task that is still being completed.
+                    disabled={completing}
                     className="tap-target -m-2.5 mt-0 mr-0.5 shrink-0"
                     aria-label={isCompleted ? 'Reopen task' : 'Mark complete'}
                   >

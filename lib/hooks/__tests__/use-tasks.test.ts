@@ -37,7 +37,8 @@ vi.mock("@/lib/supabase/client", () => ({
   createClient: () => mockSupabase,
 }));
 
-vi.mock("@/lib/format", () => ({
+vi.mock("@/lib/format", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/format")>()),
   todayISO: () => "2026-06-23",
 }));
 

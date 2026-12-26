@@ -8,6 +8,9 @@
 //   BYDAY=MO,TU,...                     (optional, only meaningful for WEEKLY)
 //   UNTIL=YYYYMMDD                       (optional, inclusive end date)
 //   COUNT=<n>                            (optional, remaining occurrences)
+//   BYMONTHDAY=<n>                      (MONTHLY/YEARLY; written by nextOccurrence
+//                                        only, when a month was too short for the
+//                                        day: the 31st returns after 28 February)
 //
 // Examples:
 //   Daily          → "FREQ=DAILY"
@@ -19,12 +22,14 @@ import {
   addDays,
   addWeeks,
   addMonths,
-  addYears,
   parseISO,
   format,
+  getDaysInMonth,
   isAfter,
+  isLastDayOfMonth,
+  isValid,
+  setDate,
   startOfWeek,
-  differenceInCalendarWeeks,
   getDay,
 } from 'date-fns'
 
@@ -41,6 +46,8 @@ export interface RecurrenceSpec {
   until: string | null
   /** Remaining occurrence count, or null for unbounded. */
   count: number | null
+  /** MONTHLY / YEARLY: the day to return to after a month too short for it. */
+  monthDay?: number
 }
 
 /** Monday-first weekday order (matches the app's calendars). */
@@ -103,7 +110,10 @@ export function parseRule(rule: string | null | undefined): RecurrenceSpec | nul
   const countNum = countRaw ? parseInt(countRaw, 10) : NaN
   const count = Number.isFinite(countNum) && countNum >= 1 ? countNum : null
 
-  return { freq: freqRaw, interval, byday, until, count }
+  const monthDayNum = parseInt(parts.get('BYMONTHDAY') ?? '', 10)
+  const monthDay = monthDayNum >= 1 && monthDayNum <= 31 ? monthDayNum : undefined
+
+  return { freq: freqRaw, interval, byday, until, count, monthDay }
 }
 
 /** Serialize a spec back to an RRULE string. */
@@ -115,9 +125,46 @@ export function formatRule(spec: RecurrenceSpec): string {
     const ordered = WEEKDAYS.filter((d) => spec.byday.includes(d))
     parts.push(`BYDAY=${ordered.join(',')}`)
   }
+  if (spec.monthDay && (spec.freq === 'MONTHLY' || spec.freq === 'YEARLY')) {
+    parts.push(`BYMONTHDAY=${spec.monthDay}`)
+  }
   if (spec.until) parts.push(`UNTIL=${spec.until.replace(/-/g, '')}`)
   if (spec.count != null) parts.push(`COUNT=${spec.count}`)
   return parts.join(';')
+}
+
+/**
+ * Whether a rule repeats exactly as it says. parseRule drops the parts it does
+ * not know, so that a stored rule still repeats; a new rule with such a part
+ * (the first Monday, the last day of the month) would land on other days than
+ * was asked, so it should be refused instead.
+ */
+export function isSupportedRule(rule: string, dueDate?: string | null): boolean {
+  const spec = parseRule(rule)
+  if (!spec) return false
+  const kept = formatRule(spec).split(';')
+  const exact = rule
+    .split(';')
+    .filter((part) => part.trim())
+    .every((part) => {
+      const [key, value = ''] = part.split('=').map((text) => text.trim().toUpperCase())
+      switch (key) {
+        case 'INTERVAL':
+          return value === String(spec.interval)
+        case 'BYDAY':
+          return spec.freq === 'WEEKLY' && value.split(',').length === spec.byday.length
+        case 'UNTIL':
+          return /^\d{8}(T\d{6}Z?)?$/.test(value) && isValid(parseISO(spec.until ?? ''))
+        default:
+          return kept.includes(`${key}=${value}`)
+      }
+    })
+  // Monthly and yearly rules run on the due date's day, so a day of the month
+  // is right only next to a due date on that day.
+  const sameDay =
+    !spec.monthDay ||
+    (!!dueDate && seriesDay(parseISO(dueDate), spec.monthDay) === spec.monthDay)
+  return exact && sameDay
 }
 
 // ─── Human description ───────────────────────────────────────────────────────
@@ -151,20 +198,30 @@ export function describeRecurrence(rule: string | null | undefined): string {
 
 // ─── Next occurrence ─────────────────────────────────────────────────────────
 
+/** The next chosen weekday of the same week, or the first one `interval` weeks on. */
 function nextWeeklyByday(from: Date, interval: number, byday: Weekday[]): Date {
-  const fromWeekStart = startOfWeek(from, { weekStartsOn: 1 })
-  const set = new Set(byday)
-  for (let i = 1; i <= 7 * (interval + 1); i++) {
-    const cand = addDays(from, i)
-    if (!set.has(DOW_TO_WEEKDAY[getDay(cand)])) continue
-    const weeksApart = differenceInCalendarWeeks(
-      startOfWeek(cand, { weekStartsOn: 1 }),
-      fromWeekStart,
-      { weekStartsOn: 1 }
-    )
-    if (weeksApart % interval === 0) return cand
-  }
-  return addWeeks(from, interval)
+  const weekStart = startOfWeek(from, { weekStartsOn: 1 })
+  const days = WEEKDAYS.flatMap((day, index) => (byday.includes(day) ? [index] : []))
+  const today = WEEKDAYS.indexOf(DOW_TO_WEEKDAY[getDay(from)])
+  const later = days.find((index) => index > today)
+  return later !== undefined
+    ? addDays(weekStart, later)
+    : addDays(addWeeks(weekStart, interval), days[0])
+}
+
+/**
+ * The day of the month a series runs on. `monthDay` counts only while the date
+ * sits at the end of a month too short for it; once the user has moved the task
+ * to another day, that day is the series' day.
+ */
+function seriesDay(from: Date, monthDay: number | undefined): number {
+  const day = from.getDate()
+  return monthDay && monthDay > day && isLastDayOfMonth(from) ? monthDay : day
+}
+
+function stepMonths(from: Date, months: number, monthDay: number | undefined): Date {
+  const month = addMonths(from, months)
+  return setDate(month, Math.min(seriesDay(from, monthDay), getDaysInMonth(month)))
 }
 
 /**
@@ -191,13 +248,15 @@ export function nextDueDate(rule: string | null | undefined, fromISO: string): s
         : addWeeks(from, spec.interval)
       break
     case 'MONTHLY':
-      next = addMonths(from, spec.interval)
+      next = stepMonths(from, spec.interval, spec.monthDay)
       break
     case 'YEARLY':
-      next = addYears(from, spec.interval)
+      next = stepMonths(from, 12 * spec.interval, spec.monthDay)
       break
   }
 
+  // An absurd interval runs off the end of the calendar.
+  if (!isValid(next) || next.getFullYear() > 9999) return null
   if (spec.until && isAfter(next, parseISO(spec.until))) return null
   return format(next, 'yyyy-MM-dd')
 }
@@ -212,4 +271,22 @@ export function decrementCount(rule: string | null | undefined): string | null {
   if (spec.count == null) return formatRule(spec)
   if (spec.count <= 1) return null
   return formatRule({ ...spec, count: spec.count - 1 })
+}
+
+/**
+ * The occurrence after `fromISO` and the rule it carries on with, or null when
+ * the series does not repeat or ends here (COUNT or UNTIL).
+ */
+export function nextOccurrence(
+  rule: string | null | undefined,
+  fromISO: string,
+): { date: string; rule: string } | null {
+  const date = nextDueDate(rule, fromISO)
+  const rest = parseRule(decrementCount(rule))
+  if (!date || !rest) return null
+  const day = seriesDay(parseISO(fromISO), rest.monthDay)
+  // Written down only when the month cut the day short, so that a normal rule
+  // stays as the user made it.
+  const monthDay = day > parseISO(date).getDate() ? day : undefined
+  return { date, rule: formatRule({ ...rest, monthDay }) }
 }

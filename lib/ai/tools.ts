@@ -18,7 +18,7 @@ export const AUTO_TOOLS: FunctionDeclaration[] = [
         status: { type: Type.STRING, enum: ['todo', 'in_progress', 'blocked', 'on_hold', 'done'], description: 'Task status; defaults to todo' },
         description: { type: Type.STRING, description: 'Optional task description' },
         estimated_time: { type: Type.NUMBER, description: 'Estimated duration in minutes' },
-        recurrence: { type: Type.STRING, description: 'Recurrence rule (RRULE-lite). FREQ is required: FREQ=DAILY|WEEKLY|MONTHLY|YEARLY. Optional parts: INTERVAL=<n> (default 1), BYDAY=MO,TU,... (WEEKLY only), UNTIL=YYYYMMDD, COUNT=<n>. e.g. "FREQ=WEEKLY;BYDAY=MO,WE,FR" or "FREQ=DAILY;INTERVAL=2"' },
+        recurrence: { type: Type.STRING, description: 'Recurrence rule (RRULE-lite). FREQ is required: FREQ=DAILY|WEEKLY|MONTHLY|YEARLY. Optional parts: INTERVAL=<n> (default 1), BYDAY=MO,TU,... (WEEKLY only), UNTIL=YYYYMMDD, COUNT=<n>. e.g. "FREQ=WEEKLY;BYDAY=MO,WE,FR" or "FREQ=DAILY;INTERVAL=2". Weekdays are WEEKLY with BYDAY; MONTHLY and YEARLY repeat on the day of due_date. No other parts are supported: for "first Monday" and the like, tell the user it cannot repeat that way. Set due_date to the first occurrence; completing the task adds the next one.' },
         reminder: { type: Type.STRING, description: 'When to send a phone notification for this task: ISO 8601 datetime in Dubai time, e.g. "2026-12-26T15:00:00+04:00". A task with a due_time already notifies at that time, so set this only for an earlier or different moment.' },
         area: { type: Type.STRING, enum: ['personal', 'professional', 'financial', 'wellness', 'relationship', 'vision', 'legal', 'default'], description: 'Life area this task belongs to; defaults to default' },
         project_id: { type: Type.STRING, description: 'Project UUID to assign this task to. Call list_projects first to resolve the id.' },
@@ -47,12 +47,12 @@ export const AUTO_TOOLS: FunctionDeclaration[] = [
         id: { type: Type.STRING, description: 'UUID of the task to update' },
         title: { type: Type.STRING, description: 'New task title' },
         priority: { type: Type.STRING, enum: ['P1', 'P2', 'P3', 'P4'], description: 'P1 (highest) to P4 (lowest)' },
-        status: { type: Type.STRING, enum: ['todo', 'in_progress', 'blocked', 'on_hold', 'done'] },
+        status: { type: Type.STRING, enum: ['todo', 'in_progress', 'blocked', 'on_hold', 'done'], description: 'done completes the task, and adds the next occurrence if it repeats. Any other status reopens a completed task and takes that next occurrence back.' },
         due_date: { type: Type.STRING, description: 'Due date in YYYY-MM-DD format, or null to clear' },
         due_time: { type: Type.STRING, description: '24-hour time of day for the due date, format HH:MM e.g. "09:30", or null to clear' },
         description: { type: Type.STRING, description: 'Task description' },
         estimated_time: { type: Type.NUMBER, description: 'Estimated duration in minutes, or null to clear' },
-        recurrence: { type: Type.STRING, description: 'Recurrence rule (RRULE-lite), e.g. "FREQ=WEEKLY;BYDAY=MO,WE,FR", or null to clear. FREQ is required: DAILY|WEEKLY|MONTHLY|YEARLY.' },
+        recurrence: { type: Type.STRING, description: 'Recurrence rule (RRULE-lite), e.g. "FREQ=WEEKLY;BYDAY=MO,WE,FR", or null to clear. FREQ is required: DAILY|WEEKLY|MONTHLY|YEARLY. Same parts as in create_task.' },
         reminder: { type: Type.STRING, description: 'When to send a phone notification for this task: ISO 8601 datetime in Dubai time, e.g. "2026-12-26T15:00:00+04:00", or null to clear. A task with a due_time already notifies at that time.' },
         area: { type: Type.STRING, enum: ['personal', 'professional', 'financial', 'wellness', 'relationship', 'vision', 'legal', 'default'], description: 'Life area this task belongs to' },
         project_id: { type: Type.STRING, description: 'Project UUID to assign, or null to unassign' },
@@ -65,7 +65,7 @@ export const AUTO_TOOLS: FunctionDeclaration[] = [
   },
   {
     name: 'complete_task',
-    description: 'Mark a task as completed',
+    description: 'Mark a task as completed. If it repeats, its next occurrence is added automatically — never create it yourself.',
     parameters: {
       type: Type.OBJECT,
       properties: {
@@ -1231,7 +1231,7 @@ export const APPROVAL_TOOLS: FunctionDeclaration[] = [
   // ─── TASKS ───────────────────────────────────────────────────────────────────
   {
     name: 'bulk_complete_tasks',
-    description: 'Mark multiple tasks as complete at once (REQUIRES USER APPROVAL)',
+    description: 'Mark multiple tasks as complete at once (REQUIRES USER APPROVAL). The next occurrence of those that repeat is added automatically.',
     parameters: {
       type: Type.OBJECT,
       properties: {

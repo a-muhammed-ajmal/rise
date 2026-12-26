@@ -6,6 +6,8 @@ import {
   weekdayOf,
   nextDueDate,
   decrementCount,
+  isSupportedRule,
+  nextOccurrence,
   WEEKDAYS,
   type RecurrenceSpec,
 } from '../recurrence'
@@ -166,5 +168,122 @@ describe('decrementCount', () => {
 
   it('returns null when the last occurrence is consumed', () => {
     expect(decrementCount('FREQ=DAILY;COUNT=1')).toBeNull()
+  })
+})
+
+describe('nextOccurrence', () => {
+  /** The dates of a series, starting after `from`. */
+  function series(rule: string, from: string, limit = 12): string[] {
+    const dates: string[] = []
+    let step = nextOccurrence(rule, from)
+    while (step && dates.length < limit) {
+      dates.push(step.date)
+      step = nextOccurrence(step.rule, step.date)
+    }
+    return dates
+  }
+
+  it('returns the next date and the rule to carry on with', () => {
+    expect(nextOccurrence('FREQ=DAILY', '2026-12-31')).toEqual({ date: '2027-01-01', rule: 'FREQ=DAILY' })
+    expect(nextOccurrence('FREQ=DAILY;COUNT=3', '2026-12-26')).toEqual({ date: '2026-12-27', rule: 'FREQ=DAILY;COUNT=2' })
+  })
+
+  it('has none for a task that does not repeat', () => {
+    expect(nextOccurrence(null, '2026-12-26')).toBeNull()
+    expect(nextOccurrence('GARBAGE', '2026-12-26')).toBeNull()
+  })
+
+  it('ends after COUNT occurrences, the first one included', () => {
+    expect(series('FREQ=DAILY;COUNT=3', '2026-12-26')).toEqual(['2026-12-27', '2026-12-28'])
+    expect(nextOccurrence('FREQ=DAILY;COUNT=1', '2026-12-26')).toBeNull()
+  })
+
+  it('ends on the UNTIL date, that day included', () => {
+    expect(series('FREQ=WEEKLY;UNTIL=20270109', '2026-12-26')).toEqual(['2027-01-02', '2027-01-09'])
+  })
+
+  it('returns to the 31st after shorter months', () => {
+    expect(series('FREQ=MONTHLY', '2027-01-31', 5)).toEqual([
+      '2027-02-28', '2027-03-31', '2027-04-30', '2027-05-31', '2027-06-30',
+    ])
+    expect(series('FREQ=MONTHLY', '2027-01-30', 3)).toEqual(['2027-02-28', '2027-03-30', '2027-04-30'])
+  })
+
+  it('returns to 29 February in the next leap year', () => {
+    expect(series('FREQ=YEARLY', '2028-02-29', 4)).toEqual(['2029-02-28', '2030-02-28', '2031-02-28', '2032-02-29'])
+  })
+
+  it('writes the day down only while a month is too short for it', () => {
+    const february = nextOccurrence('FREQ=MONTHLY;COUNT=9', '2027-01-31')
+    expect(february).toEqual({ date: '2027-02-28', rule: 'FREQ=MONTHLY;BYMONTHDAY=31;COUNT=8' })
+    expect(nextOccurrence(february?.rule, '2027-02-28')).toEqual({ date: '2027-03-31', rule: 'FREQ=MONTHLY;COUNT=7' })
+  })
+
+  it('follows the task when the user moves it to another day', () => {
+    // Moved from 28 February to the 15th: the series is on the 15th now.
+    expect(nextOccurrence('FREQ=MONTHLY;BYMONTHDAY=31', '2027-02-15')).toEqual({ date: '2027-03-15', rule: 'FREQ=MONTHLY' })
+  })
+
+  it('does not run off the end of the calendar', () => {
+    expect(nextOccurrence('FREQ=YEARLY;INTERVAL=9000', '2026-12-26')).toBeNull()
+    expect(nextOccurrence('FREQ=DAILY;INTERVAL=99999999999', '2026-12-26')).toBeNull()
+  })
+
+  it('steps weekdays with a long interval', () => {
+    expect(nextOccurrence('FREQ=WEEKLY;INTERVAL=4;BYDAY=MO,WE', '2026-12-28')?.date).toBe('2026-12-30')
+    expect(nextOccurrence('FREQ=WEEKLY;INTERVAL=4;BYDAY=MO,WE', '2026-12-30')?.date).toBe('2027-01-25')
+  })
+})
+
+describe('BYMONTHDAY', () => {
+  it('is read, kept for monthly and yearly rules, and left out of the label', () => {
+    expect(parseRule('FREQ=MONTHLY;BYMONTHDAY=31')?.monthDay).toBe(31)
+    expect(parseRule('FREQ=MONTHLY;BYMONTHDAY=32')?.monthDay).toBeUndefined()
+    expect(formatRule(parseRule('FREQ=MONTHLY;BYMONTHDAY=31')!)).toBe('FREQ=MONTHLY;BYMONTHDAY=31')
+    expect(formatRule({ freq: 'DAILY', interval: 1, byday: [], until: null, count: null, monthDay: 31 })).toBe('FREQ=DAILY')
+    expect(describeRecurrence('FREQ=MONTHLY;BYMONTHDAY=31')).toBe('Monthly')
+  })
+})
+
+describe('isSupportedRule', () => {
+  it('accepts every rule the engine honours in full', () => {
+    for (const rule of [
+      'FREQ=DAILY',
+      'FREQ=DAILY;INTERVAL=1',
+      'freq=weekly;byday=we,mo;',
+      'FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,TU,WE,TH,FR;COUNT=10',
+      'FREQ=MONTHLY;UNTIL=20261231',
+      'FREQ=MONTHLY;UNTIL=20261231T235959Z',
+    ]) {
+      expect(isSupportedRule(rule), rule).toBe(true)
+    }
+  })
+
+  it('refuses a rule that would repeat on other days than it says', () => {
+    for (const rule of [
+      '',
+      'GARBAGE',
+      'FREQ=DAILY;GARBAGE',
+      'FREQ=DAILY;BYDAY=MO,TU',
+      'FREQ=MONTHLY;BYDAY=1MO',
+      'FREQ=WEEKLY;BYDAY=MO,XX',
+      'FREQ=MONTHLY;BYMONTHDAY=-1',
+      'FREQ=MONTHLY;BYDAY=MO;BYSETPOS=1',
+      'FREQ=YEARLY;BYMONTH=3',
+      'FREQ=DAILY;UNTIL=2026-12-31',
+      'FREQ=DAILY;UNTIL=20261340',
+      'FREQ=DAILY;COUNT=0',
+      'FREQ=DAILY;INTERVAL=0',
+    ]) {
+      expect(isSupportedRule(rule), rule).toBe(false)
+    }
+  })
+
+  it('wants a day of the month that the due date is on', () => {
+    expect(isSupportedRule('FREQ=MONTHLY;BYMONTHDAY=15', '2027-01-15')).toBe(true)
+    expect(isSupportedRule('FREQ=MONTHLY;BYMONTHDAY=15', '2027-01-04')).toBe(false)
+    expect(isSupportedRule('FREQ=MONTHLY;BYMONTHDAY=31', '2027-02-28')).toBe(true)
+    expect(isSupportedRule('FREQ=MONTHLY;BYMONTHDAY=15')).toBe(false)
+    expect(isSupportedRule('FREQ=MONTHLY;BYMONTHDAY=15', null)).toBe(false)
   })
 })

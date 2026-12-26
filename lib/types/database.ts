@@ -483,7 +483,12 @@ export interface Database {
         Insertable<ProjectRow>,
         Partial<Insertable<ProjectRow>>
       >;
-      tasks: T<TaskRow, Insertable<TaskRow>, Partial<Insertable<TaskRow>>>;
+      // `id` may be set: a next occurrence has a derived one (lib/tasks/completion.ts).
+      tasks: T<
+        TaskRow,
+        Insertable<TaskRow> & { id?: string },
+        Partial<Insertable<TaskRow>> & { id?: string }
+      >;
       task_labels: T<
         TaskLabelRow,
         Insertable<TaskLabelRow>,

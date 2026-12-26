@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, useId, useRef } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { currentUserId } from '@/lib/supabase/current-user'
-import type { Task, TaskStatus } from '@/lib/types/database'
+import type { Task } from '@/lib/types/database'
 import { todayISO } from '@/lib/format'
 import {
   COMPLETED_PAGE_SIZE,
@@ -13,7 +13,12 @@ import {
   type TaskSnapshotData,
 } from '@/lib/data/tasks'
 import { isFreshSnapshot, type ServerSnapshot } from '@/lib/data/snapshot'
-import type { RestoreEntry } from '@/lib/tasks/complete-with-undo'
+import {
+  completeTasks,
+  restoreTasks as restoreCompleted,
+  type NextTask,
+  type RestoreEntry,
+} from '@/lib/tasks/completion'
 
 export type { TaskFilter } from '@/lib/data/tasks'
 
@@ -40,19 +45,21 @@ export function useTasks(
   const completedLimit = useRef(COMPLETED_PAGE_SIZE)
   const [hasMore, setHasMore] = useState(false)
   const [loadingMore, setLoadingMore] = useState(false)
-  // The filter a response is for: a slow request must not land on another tab.
-  const currentFilter = useRef(filter)
+  // The view on screen: a slow response must not land on another tab or project.
+  const currentView = useRef({ filter, projectId })
 
   const fetchTasks = useCallback(async () => {
+    const isStale = () =>
+      currentView.current.filter !== filter || currentView.current.projectId !== projectId
     try {
       if (filter === 'completed') {
         const page = await loadCompletedTasks(createClient(), completedLimit.current)
-        if (currentFilter.current !== filter) return
+        if (isStale()) return
         setTasks(page.tasks)
         setHasMore(page.hasMore)
       } else {
         const rows = await loadTasks(createClient(), filter, todayISO(), projectId)
-        if (currentFilter.current !== filter) return
+        if (isStale()) return
         setTasks(rows)
         setHasMore(false)
       }
@@ -70,7 +77,7 @@ export function useTasks(
       snapshot.data.projectId === (projectId ?? null) &&
       isFreshSnapshot(snapshot)
     snapshotConsumed.current = true
-    currentFilter.current = filter
+    currentView.current = { filter, projectId }
     completedLimit.current = COMPLETED_PAGE_SIZE
     if (!useSnapshot) fetchTasks()
 
@@ -128,46 +135,28 @@ export function useTasks(
     await fetchTasks()
   }
 
-  async function completeTask(id: string) {
-    const supabase = createClient()
-    const { error } = await supabase
-      .from('tasks')
-      .update({ status: 'done', completed_at: new Date().toISOString() })
-      .eq('id', id)
-    if (error) throw new Error(error.message)
-    setTasks((prev) => prev.filter((t) => t.id !== id))
-  }
-
-  async function reopenTask(id: string) {
-    const supabase = createClient()
-    const { error } = await supabase
-      .from('tasks')
-      .update({ status: 'todo', completed_at: null })
-      .eq('id', id)
-    if (error) throw new Error(error.message)
-    await fetchTasks()
+  /** Completes tasks and returns the next occurrence of those that repeat. */
+  async function bulkComplete(ids: string[]): Promise<NextTask[]> {
+    const userId = await currentUserId()
+    if (!userId) throw new Error('Not signed in')
+    const { next } = await completeTasks(createClient(), ids, userId)
+    setTasks((prev) => prev.filter((t) => !ids.includes(t.id)))
+    // Not awaited: the confirmation should not wait for the list.
+    if (next.length > 0) void fetchTasks()
+    return next
   }
 
   /**
-   * Undoes a completion: each task gets back the open status it had and loses
-   * its completion time. One update per status, since a bulk completion can
-   * span several.
+   * Undoes a completion: each task gets back the open status it had, and its
+   * next occurrence is taken back. Returns how many were.
    */
-  async function restoreTasks(entries: RestoreEntry[]) {
-    if (entries.length === 0) return
-    const supabase = createClient()
-    const byStatus = new Map<TaskStatus, string[]>()
-    for (const { id, status } of entries) {
-      byStatus.set(status, [...(byStatus.get(status) ?? []), id])
-    }
-    for (const [status, ids] of byStatus) {
-      const { error } = await supabase
-        .from('tasks')
-        .update({ status, completed_at: null })
-        .in('id', ids)
-      if (error) throw new Error(error.message)
-    }
+  async function restoreTasks(entries: RestoreEntry[]): Promise<number> {
+    if (entries.length === 0) return 0
+    const userId = await currentUserId()
+    if (!userId) throw new Error('Not signed in')
+    const removed = await restoreCompleted(createClient(), entries, userId)
     await fetchTasks()
+    return removed
   }
 
   /** The Done tab's next page. Throws on a failed load so the view can say so. */
@@ -177,7 +166,7 @@ export function useTasks(
     setLoadingMore(true)
     try {
       const page = await loadCompletedTasks(createClient(), next)
-      if (currentFilter.current !== 'completed') return
+      if (currentView.current.filter !== 'completed') return
       completedLimit.current = next
       setTasks(page.tasks)
       setHasMore(page.hasMore)
@@ -212,16 +201,6 @@ export function useTasks(
       .is('deleted_at', null)
     if (error) throw new Error(error.message)
     setTasks((prev) => prev.filter((t) => t.id !== id))
-  }
-
-  async function bulkComplete(ids: string[]) {
-    const supabase = createClient()
-    const { error } = await supabase
-      .from('tasks')
-      .update({ status: 'done', completed_at: new Date().toISOString() })
-      .in('id', ids)
-    if (error) throw new Error(error.message)
-    setTasks((prev) => prev.filter((t) => !ids.includes(t.id)))
   }
 
   async function bulkDelete(ids: string[]) {
@@ -286,8 +265,8 @@ export function useTasks(
     loading,
     createTask,
     updateTask,
-    completeTask,
-    reopenTask,
+    completeTask: (id: string) => bulkComplete([id]),
+    reopenTask: (id: string) => restoreTasks([{ id, status: 'todo' }]),
     restoreTasks,
     toggleFocus,
     deleteTask,

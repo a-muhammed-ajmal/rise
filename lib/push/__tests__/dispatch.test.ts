@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const sendPush = vi.hoisted(() => vi.fn());
 vi.mock("../send", () => ({ sendPush }));
 
+import { completeTasks } from "@/lib/tasks/completion";
 import { dispatchDueReminders } from "../dispatch";
 import { FakeAdmin, type Row } from "./fake-admin";
 
@@ -295,5 +296,22 @@ describe("dispatchDueReminders", () => {
     const admin = new FakeAdmin();
     admin.broken.add("push_subscriptions");
     await expect(run(admin)).rejects.toThrow("Could not load devices");
+  });
+
+  it("rings again the next day for a daily task that was completed", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: DUE });
+    const admin = new FakeAdmin({
+      push_subscriptions: [device()],
+      tasks: [task({ recurrence: "FREQ=DAILY" })],
+    });
+    await run(admin);
+    await completeTasks(admin.client, [TASK], USER);
+    await expect(run(admin)).resolves.toMatchObject({ sent: 0 });
+
+    const tomorrow = dubai("2026-12-27 17:00:01");
+    vi.setSystemTime(tomorrow);
+    await expect(run(admin, tomorrow)).resolves.toMatchObject({ sent: 1 });
+    expect(titles()).toEqual(["Call the bank", "Call the bank"]);
+    vi.useRealTimers();
   });
 });

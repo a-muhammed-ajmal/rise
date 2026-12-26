@@ -85,6 +85,7 @@ export function RepeatEditor({ value, dueDate, onChange, onClose }: RepeatEditor
       byday: freq === 'WEEKLY' ? days : [],
       until: endMode === 'on' && untilDate ? untilDate : null,
       count: endMode === 'after' ? Math.max(1, count) : null,
+      monthDay: initial?.monthDay,
     }
   }
 
@@ -149,6 +150,10 @@ export function RepeatEditor({ value, dueDate, onChange, onClose }: RepeatEditor
 
         {active && (
           <>
+            <p className="text-xs text-muted-foreground">
+              When you complete the task, the next one is added for you.
+            </p>
+
             {/* Every N unit */}
             <div>
               <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1.5">Every</p>

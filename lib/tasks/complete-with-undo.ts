@@ -4,12 +4,15 @@
 
 import { toast } from "sonner";
 import { truncateLabel } from "@/lib/format";
+import {
+  nextTaskLabel,
+  type NextTask,
+  type RestoreEntry,
+} from "@/lib/tasks/completion";
 import type { Task, TaskStatus } from "@/lib/types/database";
 
 /** Long enough to reach Undo on a phone; sonner's default is 4 s. */
 export const UNDO_TOAST_MS = 6000;
-
-export type RestoreEntry = { id: string; status: TaskStatus };
 
 /** The status Undo puts back: the open status it had, or To Do. */
 export function statusBeforeComplete(
@@ -22,15 +25,26 @@ export type CompleteWithUndoOptions = {
   ids: readonly string[];
   /** Rows the ids come from: their titles and statuses before completing. */
   tasks: readonly Pick<Task, "id" | "title" | "status">[];
-  complete: (ids: string[]) => Promise<void>;
-  restore: (entries: RestoreEntry[]) => Promise<void>;
+  /** Resolves to the next occurrence of the tasks that repeat. */
+  complete: (ids: string[]) => Promise<NextTask[]>;
+  restore: (entries: RestoreEntry[]) => Promise<unknown>;
   /** Runs after a completion and after an undo, e.g. to recount progress. */
   onChange?: () => void;
 };
 
+/** Second line of the toast: when a repeating task comes back. */
+function repeatNote(next: NextTask[], single: boolean): string | undefined {
+  if (next.length === 0) return undefined;
+  if (single) return `Next: ${nextTaskLabel(next[0])}`;
+  return next.length === 1
+    ? "1 repeats, and its next one was added"
+    : `${next.length} repeat, and their next ones were added`;
+}
+
 /**
  * Completes the tasks, then offers Undo for UNDO_TOAST_MS. Undo restores each
- * task's previous status and clears its completion time. Errors become toasts.
+ * task's previous status, clears its completion time and takes back the next
+ * occurrence of one that repeats. Errors become toasts.
  * Resolves true when the completion was saved.
  */
 export async function completeWithUndo({
@@ -48,8 +62,9 @@ export async function completeWithUndo({
     status: statusBeforeComplete(byId.get(id)?.status),
   }));
 
+  let next: NextTask[];
   try {
-    await complete([...ids]);
+    next = await complete([...ids]);
   } catch (error) {
     console.error("[tasks] complete failed:", error);
     toast.error(
@@ -80,6 +95,7 @@ export async function completeWithUndo({
         ? "Task completed"
         : `${ids.length} tasks completed`,
     {
+      description: repeatNote(next, single),
       duration: UNDO_TOAST_MS,
       action: { label: "Undo", onClick: () => void undo() },
       // sonner's action button is 24px tall; Undo is the one a thumb needs.
