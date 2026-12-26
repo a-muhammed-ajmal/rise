@@ -14,6 +14,9 @@ import {
   display12h,
   isPastDeadline,
   truncateLabel,
+  dubaiInstant,
+  toDubaiDateTime,
+  reminderToISO,
 } from "../format";
 
 describe("formatAED", () => {
@@ -358,5 +361,36 @@ describe("display12h", () => {
 
   it("ignores a trailing seconds component", () => {
     expect(display12h("14:30:00")).toBe("2:30 PM");
+  });
+});
+
+describe("Dubai date and time", () => {
+  it("reads a wall-clock time as Dubai time, whatever the device's zone", () => {
+    expect(dubaiInstant("2026-12-26", "17:00")?.toISOString()).toBe("2026-12-26T13:00:00.000Z");
+    expect(dubaiInstant("2026-12-26", "17:00:00")?.toISOString()).toBe("2026-12-26T13:00:00.000Z");
+    expect(dubaiInstant("2026-12-26", "nope")).toBeNull();
+  });
+
+  it("gives back the wall clock, on the Dubai day", () => {
+    expect(toDubaiDateTime(new Date("2026-12-26T21:30:00Z"))).toEqual({
+      date: "2026-12-27",
+      time: "01:30",
+    });
+    expect(toDubaiDateTime(new Date("2026-12-26T20:00:00Z")).time).toBe("00:00");
+  });
+
+  it("keeps a reminder where it is however often the task is saved", () => {
+    let stored = reminderToISO("2026-12-26", "02:15");
+    for (let i = 0; i < 3; i += 1) {
+      const { date, time } = toDubaiDateTime(new Date(stored ?? ""));
+      stored = reminderToISO(date, time);
+    }
+    expect(stored).toBe("2026-12-25T22:15:00.000Z");
+  });
+
+  it("uses 9:00 AM when only the day is chosen, and nothing without a day", () => {
+    expect(reminderToISO("2026-12-26", "")).toBe("2026-12-26T05:00:00.000Z");
+    expect(reminderToISO("", "10:00")).toBeNull();
+    expect(reminderToISO("nope", "10:00")).toBeNull();
   });
 });

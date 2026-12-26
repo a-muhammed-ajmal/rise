@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { createClient } from "@/lib/supabase/client";
 import { usePathname, useRouter } from "next/navigation";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
@@ -13,6 +12,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { LogOut, Settings, Sun, Moon } from "lucide-react";
 import { useTheme } from "@/lib/hooks/use-theme";
+import { signOut } from "@/lib/sign-out";
+import { toast } from "sonner";
 import { RiseLogo } from "@/components/brand/rise-logo";
 
 // Routes whose topbar shows the module name beside the logo instead of "RISE".
@@ -39,9 +40,11 @@ export function Topbar({ email, fullName, avatarUrl }: TopbarProps) {
   const pageTitle = topbarTitle(usePathname());
   const { theme, toggle } = useTheme();
 
-  async function signOut() {
-    const supabase = createClient();
-    await supabase.auth.signOut();
+  async function handleSignOut() {
+    if (!(await signOut())) {
+      toast.error("Could not sign out");
+      return;
+    }
     router.push("/login");
     router.refresh();
   }
@@ -111,7 +114,7 @@ export function Topbar({ email, fullName, avatarUrl }: TopbarProps) {
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem
-              onClick={signOut}
+              onClick={handleSignOut}
               className="text-destructive focus:text-destructive cursor-pointer"
             >
               <LogOut className="w-4 h-4 mr-2" />

@@ -1,60 +1,83 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  currentSubscription,
+  disablePush,
+  enablePush,
+  isPushSupported,
+  readChoice,
+  saveSubscription,
+  sendTestPush,
+  syncPush,
+} from "@/lib/push/client";
+import type { PushReminderType } from "@/lib/push/types";
 
 type PermissionState = "default" | "granted" | "denied" | "unsupported";
 
 export function usePushSubscription() {
   const [permission, setPermission] = useState<PermissionState>("default");
   const [subscribed, setSubscribed] = useState(false);
+  const [reminderTypes, setReminderTypes] = useState<PushReminderType[]>([]);
   const [loading, setLoading] = useState(false);
+  // True until this device's own state is known, so a device with reminders on
+  // is not described as off for the first moment.
+  const [checking, setChecking] = useState(false);
+  const seenPermission = useRef<PermissionState>("default");
 
   useEffect(() => {
-    if (!("Notification" in window) || !("serviceWorker" in navigator)) {
+    if (!isPushSupported()) {
       setPermission("unsupported");
       return;
     }
-    setPermission(Notification.permission);
 
-    // Check if already subscribed
-    navigator.serviceWorker.ready.then(async (reg) => {
-      const sub = await reg.pushManager.getSubscription();
-      setSubscribed(!!sub);
-    });
+    let active = true;
+    async function load() {
+      seenPermission.current = Notification.permission;
+      setPermission(Notification.permission);
+      setChecking(Notification.permission === "granted");
+      let types: PushReminderType[] | null = null;
+      try {
+        types = await syncPush();
+      } catch (error) {
+        // Offline, or the server is down: say what this device last knew.
+        console.error("[push] sync failed:", error);
+        if (await currentSubscription()) types = readChoice() ?? [];
+      }
+      if (!active) return;
+      if (types) setReminderTypes(types);
+      setSubscribed(types !== null);
+      setChecking(false);
+    }
+    const start = () => {
+      load().catch((error) =>
+        console.error("[push] could not read state:", error),
+      );
+    };
+    start();
+
+    // Notifications are allowed or blocked in the phone's settings, so the
+    // answer can change while RISE waits in the background.
+    const onVisible = () => {
+      if (document.visibilityState !== "visible") return;
+      if (Notification.permission !== seenPermission.current) start();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      active = false;
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, []);
 
   const subscribe = useCallback(async () => {
     if (permission === "unsupported") return;
     setLoading(true);
     try {
-      const perm = await Notification.requestPermission();
-      setPermission(perm);
-      if (perm !== "granted") return;
-
-      // Fetch VAPID public key
-      const res = await fetch("/api/push/vapid-public-key");
-      const payload: unknown = await res.json();
-      if (!res.ok || !isPublicKeyPayload(payload)) {
-        throw new Error("Could not load the push public key");
-      }
-
-      const reg = await navigator.serviceWorker.ready;
-      const sub = await reg.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: urlBase64ToArrayBuffer(payload.publicKey),
-      });
-
-      const json = sub.toJSON();
-      const subscribeResponse = await fetch("/api/push/subscribe", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          endpoint: json.endpoint,
-          keys: json.keys,
-        }),
-      });
-      if (!subscribeResponse.ok) throw new Error("Could not save push subscription");
-
+      const answer = await Notification.requestPermission();
+      seenPermission.current = answer;
+      setPermission(answer);
+      if (answer !== "granted") return;
+      setReminderTypes(await enablePush());
       setSubscribed(true);
     } finally {
       setLoading(false);
@@ -64,44 +87,39 @@ export function usePushSubscription() {
   const unsubscribe = useCallback(async () => {
     setLoading(true);
     try {
-      const reg = await navigator.serviceWorker.ready;
-      const sub = await reg.pushManager.getSubscription();
-      if (sub) {
-        const unsubscribeResponse = await fetch("/api/push/unsubscribe", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ endpoint: sub.endpoint }),
-        });
-        if (!unsubscribeResponse.ok) {
-          throw new Error("Could not remove push subscription");
-        }
-        await sub.unsubscribe();
-      }
+      await disablePush();
       setSubscribed(false);
     } finally {
       setLoading(false);
     }
   }, []);
 
-  return { permission, subscribed, loading, subscribe, unsubscribe };
-}
-
-function isPublicKeyPayload(value: unknown): value is { publicKey: string } {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "publicKey" in value &&
-    typeof value.publicKey === "string"
+  /** Chooses what this device is told about. Puts the old choice back on failure. */
+  const changeReminderTypes = useCallback(
+    async (next: PushReminderType[]) => {
+      const previous = reminderTypes;
+      setReminderTypes(next);
+      try {
+        const subscription = await currentSubscription();
+        if (!subscription) throw new Error("This device is not subscribed");
+        setReminderTypes(await saveSubscription(subscription, next));
+      } catch (error) {
+        setReminderTypes(previous);
+        throw error;
+      }
+    },
+    [reminderTypes],
   );
-}
 
-function urlBase64ToArrayBuffer(base64String: string): ArrayBuffer {
-  const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
-  const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
-  const raw = atob(base64);
-  const bytes = new Uint8Array(raw.length);
-  for (let index = 0; index < raw.length; index += 1) {
-    bytes[index] = raw.charCodeAt(index);
-  }
-  return bytes.buffer;
+  return {
+    permission,
+    subscribed,
+    reminderTypes,
+    loading,
+    checking,
+    subscribe,
+    unsubscribe,
+    changeReminderTypes,
+    sendTest: sendTestPush,
+  };
 }

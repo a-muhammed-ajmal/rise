@@ -1,7 +1,11 @@
 import { createClient } from "@/lib/supabase/server";
 import { z } from "zod";
 
-const UnsubscribeBody = z.object({ endpoint: z.string().url() });
+// One device, or all of them when signing out, which ends every session.
+const UnsubscribeBody = z.union([
+  z.object({ endpoint: z.string().url() }),
+  z.object({ everyDevice: z.literal(true) }),
+]);
 
 export async function POST(request: Request) {
   const supabase = await createClient();
@@ -15,11 +19,13 @@ export async function POST(request: Request) {
     return Response.json({ error: "Missing endpoint" }, { status: 400 });
   }
 
-  const { error } = await supabase
+  const devices = supabase
     .from("push_subscriptions")
     .delete()
-    .eq("user_id", user.id)
-    .eq("endpoint", body.data.endpoint);
+    .eq("user_id", user.id);
+  const { error } = await ("endpoint" in body.data
+    ? devices.eq("endpoint", body.data.endpoint)
+    : devices);
 
   if (error) {
     console.error("[push/unsubscribe]", error);

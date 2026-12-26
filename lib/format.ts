@@ -74,6 +74,40 @@ export function toDubaiISODate(date: Date): string {
   return `${y}-${m}-${d}`;
 }
 
+// The instant a Dubai wall-clock date and time names. Task due times, habit
+// times and reminders are all entered in Dubai time; "+04:00" says so, where
+// `new Date("…T15:00:00")` would use whatever zone the device or server is in.
+// Accepts "HH:MM" or the "HH:MM:SS" Postgres returns. Null when unparseable.
+export function dubaiInstant(isoDate: string, time: string): Date | null {
+  const instant = new Date(`${isoDate}T${time.slice(0, 5)}:00+04:00`);
+  return Number.isNaN(instant.getTime()) ? null : instant;
+}
+
+// An instant as its Dubai wall-clock { date: "YYYY-MM-DD", time: "HH:MM" } —
+// the inverse of dubaiInstant. Slicing an ISO string instead reads UTC, which
+// is four hours behind and the wrong day before 04:00.
+export function toDubaiDateTime(instant: Date): { date: string; time: string } {
+  const time = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Dubai",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).format(instant);
+  return { date: toDubaiISODate(instant), time };
+}
+
+// The time a reminder gets when only its day was chosen.
+export const DEFAULT_REMINDER_TIME = "09:00";
+
+// A task reminder as stored (an ISO instant) from its Dubai date and optional
+// time. Null when there is no date.
+export function reminderToISO(isoDate: string, time: string): string | null {
+  if (!isoDate) return null;
+  return (
+    dubaiInstant(isoDate, time || DEFAULT_REMINDER_TIME)?.toISOString() ?? null
+  );
+}
+
 // Shift a Dubai calendar date (YYYY-MM-DD) by whole days, staying in Dubai time.
 export function addDaysISO(isoDate: string, days: number): string {
   const [y, m, d] = isoDate.split("-").map(Number);
@@ -115,12 +149,8 @@ export function isPastDeadline(
   dueTime?: string | null,
 ): boolean {
   if (dueTime) {
-    // Postgres `time` columns return "HH:MM:SS"; the picker writes "HH:MM".
-    // Normalise to HH:MM so the ISO string stays valid either way.
-    const deadline = new Date(
-      `${dueDate}T${dueTime.slice(0, 5)}:00+04:00`,
-    ).getTime();
-    if (!Number.isNaN(deadline)) return Date.now() > deadline;
+    const deadline = dubaiInstant(dueDate, dueTime);
+    if (deadline) return Date.now() > deadline.getTime();
     // Unparseable time — fall through to the date-only comparison.
   }
   return dueDate < todayISO();

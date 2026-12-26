@@ -5,7 +5,11 @@ import { todayISO } from "@/lib/format";
 import { useTasks } from "@/lib/hooks/use-tasks";
 import { useProjects } from "@/lib/hooks/use-projects";
 import { useTaskViewOptions } from "@/lib/hooks/use-task-view-options";
-import { countCompletedFocus, type TaskSnapshotData } from "@/lib/data/tasks";
+import {
+  countCompletedFocus,
+  loadTask,
+  type TaskSnapshotData,
+} from "@/lib/data/tasks";
 import { isFreshSnapshot, type ServerSnapshot } from "@/lib/data/snapshot";
 import {
   GROUP_LABELS,
@@ -185,6 +189,38 @@ export function ProductivityView({
   } = useTasks(filter, undefined, initial.tasks);
 
   const { projects } = useProjects(initial.projects);
+
+  const popupOpen = useRef(false);
+  useEffect(() => {
+    popupOpen.current = creatingTask || detailTask !== null;
+  }, [creatingTask, detailTask]);
+
+  // ?task=<id> — a reminder that was tapped, or a copied link — opens that task,
+  // which may be on any tab.
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const taskId = url.searchParams.get("task");
+    if (!taskId) return;
+    url.searchParams.delete("task");
+    window.history.replaceState(null, "", url.pathname + url.search);
+    loadTask(createClient(), taskId)
+      .then((task) => {
+        if (!task) {
+          toast.error("That task no longer exists");
+        } else if (popupOpen.current) {
+          // Another task was opened while this one loaded. Leave it as it is.
+          toast(task.title, {
+            action: { label: "Open", onClick: () => setDetailTask(task) },
+          });
+        } else {
+          setDetailTask(task);
+        }
+      })
+      .catch((error) => {
+        console.error("[productivity] linked task failed to load:", error);
+        toast.error("Couldn't open the task. Please try again.");
+      });
+  }, []);
 
   const projectNameById = useMemo(
     () => new Map(projects.map((p) => [p.id, p.name])),
@@ -865,6 +901,7 @@ export function ProductivityView({
       {/* ── Task popup ──────────────────────────────────────────────── */}
       {(detailTask || creatingTask) && (
         <TaskPopup
+          key={detailTask?.id ?? "new"}
           task={detailTask}
           projects={projects}
           defaultProjectId={null}

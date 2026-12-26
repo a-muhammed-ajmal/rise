@@ -12,7 +12,7 @@ import {
 } from "@/lib/ai/memory";
 import type { ChatAttachment } from "@/lib/types/database";
 import { format, parseISO } from "date-fns";
-import { formatDate, todayISO, todayDOW } from "@/lib/format";
+import { display12h, formatDate, toDubaiDateTime, todayISO, todayDOW } from "@/lib/format";
 import { checkRateLimit, rateLimitResponse } from "@/lib/rate-limit";
 import { evaluateFinancialGate, isMoneyTool } from "@/lib/ai/financial-safety";
 import { signApprovalToken, verifyApprovalToken } from "@/lib/ai/approval";
@@ -242,6 +242,7 @@ const SYSTEM_PROMPT = `You are RISE, the personal AI assistant of {NAME}.
 You have full access to their tasks, goals, finances (AED), habits, contacts, notes, and journal.
 
 Today's date: {TODAY}
+Current time: {NOW} in Dubai (UTC+04:00). Every date and time the user gives is Dubai time.
 
 {PROFILE}
 Key rules:
@@ -540,6 +541,7 @@ export async function POST(request: Request) {
   const today = format(parseISO(todayISO()), "dd/MM/yyyy");
   const systemPrompt = SYSTEM_PROMPT
     .replace("{TODAY}", today)
+    .replace("{NOW}", display12h(toDubaiDateTime(new Date()).time))
     .replace("{NAME}", userName)
     .replace("{PROFILE}", profileContext)
     .replace("{CONTEXT}", context);

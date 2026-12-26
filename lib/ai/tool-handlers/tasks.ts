@@ -6,7 +6,7 @@ import { z } from "zod";
 import { parseRule } from "@/lib/recurrence";
 import type { Database } from "@/lib/types/database";
 import { dbErr, badInput, isOwnedBy, notOwned, softDeleteRecord, type ToolHandlers } from "./shared";
-import { dateStr, taskAreas, uuid, isoDatetime } from "./schemas";
+import { dateStr, taskAreas, uuid, reminderDatetime } from "./schemas";
 
 const SubtaskInput = z.object({
   id: z.string().uuid().optional(),
@@ -38,11 +38,7 @@ const CreateTaskInput = z.object({
   description: z.string().max(5000).optional().nullable(),
   estimated_time: z.number().int().min(0).max(1440).optional().nullable(),
   recurrence: recurrenceRule,
-  reminder: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}(T[\d:.Z+\-]+)?$/)
-    .optional()
-    .nullable(),
+  reminder: reminderDatetime.optional().nullable(),
   area: z.enum(taskAreas).optional(),
   project_id: z.string().uuid().optional().nullable(),
   subtasks: z.array(SubtaskInput).max(50).optional(),
@@ -78,7 +74,7 @@ const UpdateTaskInput = z.object({
   description: z.string().max(5000).optional().nullable(),
   estimated_time: z.number().int().min(0).max(1440).optional().nullable(),
   recurrence: recurrenceRule,
-  reminder: isoDatetime.optional().nullable(),
+  reminder: reminderDatetime.optional().nullable(),
   area: z.enum(taskAreas).optional(),
   project_id: uuid.optional().nullable(),
   is_focus: z.boolean().optional(),

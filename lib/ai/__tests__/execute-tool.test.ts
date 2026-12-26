@@ -206,6 +206,26 @@ describe("executeTool", () => {
       );
     });
 
+    it.each([
+      ["2026-06-25T15:00:00", "2026-06-25T15:00:00+04:00"],
+      ["2026-06-25T15:00", "2026-06-25T15:00+04:00"],
+      ["2026-06-25", "2026-06-25T09:00:00+04:00"],
+      ["2026-06-25T15:00:00+04:00", "2026-06-25T15:00:00+04:00"],
+      ["2026-06-25T11:00:00.000Z", "2026-06-25T11:00:00.000Z"],
+    ])("reads the reminder %s as Dubai time", async (given, stored) => {
+      const query = createMockQuery({ id: "t2", title: "Call" });
+      setupMockSupabase({ queries: { tasks: query } });
+      const created = await executeTool("create_task", { title: "Call", reminder: given });
+      expect(created.success).toBe(true);
+      expect(query.insert).toHaveBeenCalledWith(expect.objectContaining({ reminder: stored }));
+      const updated = await executeTool("update_task", {
+        id: "11111111-1111-4111-8111-111111111111",
+        reminder: given,
+      });
+      expect(updated.success).toBe(true);
+      expect(query.update).toHaveBeenCalledWith(expect.objectContaining({ reminder: stored }));
+    });
+
     it("normalizes subtasks and backfills missing ids", async () => {
       const query = createMockQuery();
       query.single = vi

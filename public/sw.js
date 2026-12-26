@@ -1,10 +1,11 @@
-const CACHE_NAME = "rise-v6";
+const CACHE_NAME = "rise-v7";
 const OFFLINE_URL = "/offline";
 const STATIC_SHELL = [
   OFFLINE_URL,
   "/manifest.webmanifest",
   "/icon-192.png",
   "/icon-512.png",
+  "/badge-96.png",
 ];
 
 self.addEventListener("install", (event) => {
@@ -44,20 +45,63 @@ self.addEventListener("message", (event) => {
   }
 });
 
+// A push that cannot be read still has to show something: Chrome shows its own
+// "updated in the background" message for a push without a notification.
+function readReminder(event) {
+  try {
+    const data = event.data.json();
+    if (typeof data.title === "string" && data.title) return data;
+  } catch {
+    // Fall through to the generic text.
+  }
+  return { title: "RISE reminder", body: "You have a reminder waiting in RISE." };
+}
+
 self.addEventListener("push", (event) => {
+  const reminder = readReminder(event);
   const options = {
-    body: "You have a reminder waiting in RISE.",
+    body: typeof reminder.body === "string" ? reminder.body : "",
     icon: "/icon-192.png",
-    badge: "/icon-192.png",
-    data: { url: "/" },
+    // Android draws the badge as a silhouette, so it is white on transparent.
+    badge: "/badge-96.png",
+    // Sound and vibration come from the phone's own setting for RISE.
+    silent: false,
+    data: { url: typeof reminder.url === "string" ? reminder.url : "/" },
   };
-  event.waitUntil(self.registration.showNotification("RISE reminder", options));
+  if (typeof reminder.tag === "string" && reminder.tag) {
+    options.tag = reminder.tag;
+    // Without this, replacing a notification with the same tag makes no sound.
+    options.renotify = true;
+  }
+  if (typeof reminder.timestamp === "number") {
+    options.timestamp = reminder.timestamp;
+  }
+  event.waitUntil(
+    self.registration.showNotification(reminder.title, options),
+  );
 });
+
+// Show the page the reminder is about, in the RISE window that is already open
+// when there is one.
+async function openReminder(path) {
+  const target = new URL(path, self.location.origin);
+  const url =
+    target.origin === self.location.origin ? target.href : self.location.origin;
+  // Only windows this worker controls: no other can be sent to a page, and a tap
+  // allows one focus or one new window, not a second try.
+  const windows = await self.clients.matchAll({ type: "window" });
+  const open = windows.find((client) => client.focused) ?? windows[0];
+  if (!open) {
+    await self.clients.openWindow(url);
+    return;
+  }
+  await open.focus();
+  await open.navigate(url);
+}
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const url = event.notification.data?.url ?? "/";
-  event.waitUntil(clients.openWindow(url));
+  event.waitUntil(openReminder(event.notification.data?.url ?? "/"));
 });
 
 self.addEventListener("fetch", (event) => {

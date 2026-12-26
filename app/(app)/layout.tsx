@@ -5,6 +5,7 @@ import { Sidebar } from '@/components/layout/sidebar'
 import { BottomNav } from '@/components/layout/bottom-nav'
 import { Topbar } from '@/components/layout/topbar'
 import { InstallPrompt } from '@/components/pwa/install-prompt'
+import { PushSync } from '@/components/pwa/push-sync'
 import { SWUpdateToast } from '@/components/pwa/sw-update-toast'
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
@@ -42,6 +43,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       </div>
       <InstallPrompt />
       <SWUpdateToast />
+      <PushSync />
     </>
   )
 }

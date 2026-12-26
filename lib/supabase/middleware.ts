@@ -15,12 +15,16 @@ export async function updateSession(request: NextRequest) {
   //     silently never executes: Vercel records a 307, not a failure. The route
   //     rate-limits, requires `Authorization: Bearer $CRON_SECRET`, fails closed
   //     with 503 when the secret is unset, and exposes no GET handler.
+  //   /api/push/dispatch    — the once-a-minute reminder job, which carries its
+  //     own token (lib/push/scheduler.ts). Matched exactly: the other
+  //     /api/push routes act for the signed-in user and stay behind the login.
   const authFreePath = request.nextUrl.pathname;
   if (
     authFreePath.startsWith("/api/mcp") ||
     authFreePath.startsWith("/.well-known/oauth-") ||
     authFreePath.startsWith("/api/oauth/") ||
-    authFreePath.startsWith("/api/ai/daily-digest")
+    authFreePath.startsWith("/api/ai/daily-digest") ||
+    authFreePath === "/api/push/dispatch"
   ) {
     return NextResponse.next({ request });
   }

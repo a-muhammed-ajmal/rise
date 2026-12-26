@@ -142,6 +142,19 @@ describe("updateSession", () => {
     expect(createServerClient).not.toHaveBeenCalled();
   });
 
+  it("passes through the reminder job, and only that push route", async () => {
+    setupMockAuth(null);
+    const response = await updateSession(makeRequest("/api/push/dispatch"));
+    expect(response.headers.get("location")).toBeNull();
+    expect(response.status).toBe(200);
+    expect(createServerClient).not.toHaveBeenCalled();
+
+    for (const path of ["/api/push/test", "/api/push/status", "/api/push/dispatch/x"]) {
+      const other = await updateSession(makeRequest(path));
+      expect(other.headers.get("location")).toContain("/login");
+    }
+  });
+
   it("still redirects unauthenticated requests on other /api paths", async () => {
     setupMockAuth(null);
     const response = await updateSession(makeRequest("/api/push/subscribe"));

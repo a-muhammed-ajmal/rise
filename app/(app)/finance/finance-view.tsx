@@ -128,6 +128,13 @@ export function FinanceView({ initial }: { initial: FinanceInitial }) {
       url.searchParams.delete("add");
       window.history.replaceState(null, "", url.pathname + url.search);
     }
+    // ?view=debts (a debt reminder) opens on that tab.
+    const requestedView = url.searchParams.get("view");
+    if (isMoneyView(requestedView)) {
+      setMoneyView(requestedView);
+      url.searchParams.delete("view");
+      window.history.replaceState(null, "", url.pathname + url.search);
+    }
   }, []);
 
   // Categories tab UI state

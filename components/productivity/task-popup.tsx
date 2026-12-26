@@ -34,7 +34,7 @@ import { RepeatEditor } from './RepeatEditor'
 import { describeRecurrence } from '@/lib/recurrence'
 import { completeWithUndo } from '@/lib/tasks/complete-with-undo'
 import { PRIORITY_MAP, PRIORITY_CONFIG, PROJECT_CATEGORIES } from './task-constants'
-import { formatRelativeDate, display12h, todayISO } from '@/lib/format'
+import { formatRelativeDate, display12h, reminderToISO, toDubaiDateTime, todayISO } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { createClient } from '@/lib/supabase/client'
 import { currentUserId } from '@/lib/supabase/current-user'
@@ -186,14 +186,13 @@ export function TaskPopup({ task, projects, defaultProjectId, onClose, onCreate,
   const [dueDate, setDueDate] = useState(liveTask?.due_date ?? '')
   const [dueTime, setDueTime] = useState(liveTask?.due_time ?? '')
   const [repeat, setRepeat] = useState(liveTask?.recurrence ?? 'none')
-  const [reminderDate, setReminderDate] = useState<string>(() => {
-    if (!liveTask?.reminder) return ''
-    return liveTask.reminder.slice(0, 10)
-  })
-  const [reminderTime, setReminderTime] = useState<string>(() => {
-    if (!liveTask?.reminder) return ''
-    return liveTask.reminder.slice(11, 16)
-  })
+  // Stored as an instant, edited as a Dubai date and time. Slicing the stored
+  // string instead read UTC, so every save moved the reminder 4 hours earlier.
+  const savedReminder = liveTask?.reminder
+    ? toDubaiDateTime(new Date(liveTask.reminder))
+    : null
+  const [reminderDate, setReminderDate] = useState(savedReminder?.date ?? '')
+  const [reminderTime, setReminderTime] = useState(savedReminder?.time ?? '')
   const [estimatedMinutes, setEstimatedMinutes] = useState(
     liveTask?.estimated_time?.toString() ?? ''
   )
@@ -266,9 +265,7 @@ export function TaskPopup({ task, projects, defaultProjectId, onClose, onCreate,
         due_date: dueDate || null,
         due_time: dueTime || null,
         recurrence: repeat === 'none' ? null : repeat,
-        reminder: reminderDate
-          ? new Date(`${reminderDate}T${reminderTime || '09:00'}:00`).toISOString()
-          : null,
+        reminder: reminderToISO(reminderDate, reminderTime),
         estimated_time: estimatedMinutes ? parseInt(estimatedMinutes, 10) : null,
         labels,
         subtasks,
@@ -468,7 +465,7 @@ export function TaskPopup({ task, projects, defaultProjectId, onClose, onCreate,
 
   function handleCopyLink() {
     if (!liveTask) return
-    navigator.clipboard.writeText(`${window.location.origin}/productivity#task-${liveTask.id}`)
+    navigator.clipboard.writeText(`${window.location.origin}/productivity?task=${liveTask.id}`)
     toast.success('Link copied')
   }
 
@@ -509,9 +506,7 @@ export function TaskPopup({ task, projects, defaultProjectId, onClose, onCreate,
         due_date: dueDate || null,
         due_time: dueTime || null,
         recurrence: repeat === 'none' ? null : repeat,
-        reminder: reminderDate
-          ? new Date(`${reminderDate}T${reminderTime || '09:00'}:00`).toISOString()
-          : null,
+        reminder: reminderToISO(reminderDate, reminderTime),
         estimated_time: estimatedMinutes ? parseInt(estimatedMinutes, 10) : null,
         project_id: projectId || null,
         area,
@@ -564,9 +559,7 @@ export function TaskPopup({ task, projects, defaultProjectId, onClose, onCreate,
               due_date: dueDate || null,
               due_time: dueTime || null,
               recurrence: repeat === 'none' ? null : repeat,
-              reminder: reminderDate
-                ? new Date(`${reminderDate}T${reminderTime || '09:00'}:00`).toISOString()
-                : null,
+              reminder: reminderToISO(reminderDate, reminderTime),
               estimated_time: estimatedMinutes ? parseInt(estimatedMinutes, 10) : null,
               project_id: projectId || null,
               area,

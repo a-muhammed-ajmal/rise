@@ -1,3 +1,5 @@
+import type { PushReminderType } from "@/lib/push/types";
+
 export type Json =
   | string
   | number
@@ -350,7 +352,7 @@ type PushSubscriptionRow = {
   endpoint: string;
   p256dh: string;
   auth: string;
-  reminder_types: ("habit_nudge" | "crm_followup")[];
+  reminder_types: PushReminderType[];
   created_at: string;
 };
 
@@ -423,7 +425,7 @@ type PushNotificationLogRow = {
   id: string;
   user_id: string;
   subscription_id: string | null;
-  reminder_type: "habit_nudge" | "crm_followup";
+  reminder_type: PushReminderType;
   entity_id: string | null;
   dedup_key: string;
   status: "pending" | "sent" | "failed";
@@ -431,6 +433,12 @@ type PushNotificationLogRow = {
   error: string | null;
   created_at: string;
   sent_at: string | null;
+};
+// One row, written by the reminder scheduler (lib/push/scheduler.ts).
+type PushDispatchStateRow = {
+  id: true;
+  token_hash: string;
+  last_run_at: string | null;
 };
 type McpAuditLogRow = {
   id: string;
@@ -600,6 +608,11 @@ export interface Database {
         PushNotificationLogRow,
         Insertable<PushNotificationLogRow>,
         Partial<Insertable<PushNotificationLogRow>>
+      >;
+      push_dispatch_state: T<
+        PushDispatchStateRow,
+        PushDispatchStateRow,
+        Partial<PushDispatchStateRow>
       >;
       mcp_audit_log: T<
         McpAuditLogRow,

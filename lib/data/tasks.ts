@@ -54,6 +54,21 @@ export async function loadTasks(
   return (data ?? []).map(hydrateTask);
 }
 
+/** One task by id, or null when it no longer exists (or never did). */
+export async function loadTask(
+  supabase: SupabaseClient<Database>,
+  id: string,
+): Promise<Task | null> {
+  const { data, error } = await supabase
+    .from("tasks")
+    .select("*")
+    .is("deleted_at", null)
+    .eq("id", id)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return data ? hydrateTask(data) : null;
+}
+
 /** Rows per "Load more" on the Done tab. */
 export const COMPLETED_PAGE_SIZE = 50;
 

@@ -18,8 +18,6 @@ import {
   Moon,
   Download,
   LogOut,
-  Bell,
-  BellOff,
   CheckSquare,
   Heart,
   DollarSign,
@@ -33,9 +31,10 @@ import {
 } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { RiseLogo } from "@/components/brand/rise-logo";
+import { NotificationSettings } from "@/components/settings/notification-settings";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
-import { usePushSubscription } from "@/lib/hooks/use-push-subscription";
+import { signOut } from "@/lib/sign-out";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { todayISO } from "@/lib/format";
@@ -55,8 +54,6 @@ const MODULES = [
   { href: "/analytics",    label: "Analytics",    description: "Charts across all modules",        icon: BarChart2,   iconCls: "text-mod-tasks",    bgCls: "bg-mod-tasks-tint" },
 ];
 
-// Push-notification state stays client-only: it reads the browser's
-// Notification permission and service-worker subscription.
 export function SettingsView({
   initial,
   aiModel,
@@ -75,7 +72,6 @@ export function SettingsView({
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
 
   const [exporting, setExporting] = useState(false);
-  const { permission, subscribed, loading: pushLoading, subscribe, unsubscribe } = usePushSubscription();
 
   // The server snapshot covers the first paint; reload only when it is stale
   // (a Router Cache revisit) or missing (the server load failed).
@@ -90,10 +86,8 @@ export function SettingsView({
       .catch(() => toast.error("Could not load profile"));
   }, [initial]);
 
-  async function signOut() {
-    const supabase = createClient();
-    const { error } = await supabase.auth.signOut();
-    if (error) {
+  async function handleSignOut() {
+    if (!(await signOut())) {
       toast.error("Could not sign out");
       return;
     }
@@ -324,7 +318,7 @@ export function SettingsView({
               variant="outline"
               size="sm"
               className="gap-2 text-destructive border-destructive/40 hover:bg-destructive/10"
-              onClick={signOut}
+              onClick={handleSignOut}
             >
               <LogOut className="w-4 h-4" /> Sign out
             </Button>
@@ -401,57 +395,7 @@ export function SettingsView({
       </Card>
 
       {/* ── Notifications ─────────────────────────────────────── */}
-      <Card className="slide-up stagger-4">
-        <CardHeader className="pb-2">
-          <CardTitle className="text-sm flex items-center gap-2">
-            <Bell className="w-4 h-4" /> Notifications
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          {permission === "unsupported" ? (
-            <p className="text-sm text-muted-foreground">
-              Push notifications are not supported in this browser.
-            </p>
-          ) : (
-            <>
-              <div className="flex justify-between items-center">
-                <div>
-                  <p className="text-sm font-medium">Push notifications</p>
-                  <p className="text-xs text-muted-foreground">
-                    {permission === "denied"
-                      ? "Blocked — allow in browser settings"
-                      : subscribed
-                        ? "Active — receiving habit nudges & follow-up reminders"
-                        : "Off — enable to get reminders"}
-                  </p>
-                </div>
-                <Button
-                  type="button"
-                  variant={subscribed ? "outline" : "default"}
-                  size="sm"
-                  className="gap-2 min-w-28"
-                  disabled={pushLoading || permission === "denied"}
-                  onClick={subscribed ? unsubscribe : subscribe}
-                >
-                  {subscribed ? (
-                    <><BellOff className="w-4 h-4" /> Disable</>
-                  ) : (
-                    <><Bell className="w-4 h-4" /> Enable</>
-                  )}
-                </Button>
-              </div>
-              {subscribed && (
-                <div className="rounded-md border p-2.5 space-y-1">
-                  <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Active reminders</p>
-                  <p className="text-sm">✅ Habit nudges</p>
-                  <p className="text-sm">✅ CRM follow-ups</p>
-                  <p className="text-sm">✅ Daily digest (11:59 PM)</p>
-                </div>
-              )}
-            </>
-          )}
-        </CardContent>
-      </Card>
+      <NotificationSettings />
 
       {/* ── AI Safety ─────────────────────────────────────────── */}
       <Card className="slide-up stagger-4">

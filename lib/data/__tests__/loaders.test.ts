@@ -27,6 +27,7 @@ import {
   hydrateTask,
   loadCompletedTasks,
   loadProjects,
+  loadTask,
   loadTasks,
 } from "../tasks";
 
@@ -498,6 +499,20 @@ describe("loadCompletedTasks", () => {
 
   it("throws on error", async () => {
     await expect(loadCompletedTasks(mockClient({ tasks: fail }).client)).rejects.toThrow("db down");
+  });
+});
+
+describe("loadTask", () => {
+  it("loads one live task by id", async () => {
+    const { client, callsOf } = mockClient({ tasks: { data: { id: "t1", completed_at: "2026-06-23T08:00:00Z" } } });
+    expect(await loadTask(client, "t1")).toMatchObject({ id: "t1", is_completed: true });
+    expect(callsOf("tasks")).toContainEqual(["is", ["deleted_at", null]]);
+    expect(callsOf("tasks")).toContainEqual(["eq", ["id", "t1"]]);
+  });
+
+  it("is null when the task is gone, and throws on error", async () => {
+    expect(await loadTask(mockClient({}).client, "t1")).toBeNull();
+    await expect(loadTask(mockClient({ tasks: fail }).client, "t1")).rejects.toThrow("db down");
   });
 });
 

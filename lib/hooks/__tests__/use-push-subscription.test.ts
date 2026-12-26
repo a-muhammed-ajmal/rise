@@ -1,165 +1,185 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
-import { renderHook, act, waitFor } from "@testing-library/react";
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-// Must be defined before vi.mock calls that reference them
-const mockGetSubscription = vi.fn();
-const mockSubscribe = vi.fn();
-const mockUnsubscribe = vi.fn();
-const mockReady = Promise.resolve({
-  pushManager: {
-    getSubscription: mockGetSubscription,
-    subscribe: mockSubscribe,
-  },
+const client = vi.hoisted(() => ({
+  currentSubscription: vi.fn(),
+  disablePush: vi.fn(),
+  enablePush: vi.fn(),
+  isPushSupported: vi.fn(),
+  readChoice: vi.fn(),
+  saveSubscription: vi.fn(),
+  sendTestPush: vi.fn(),
+  syncPush: vi.fn(),
+}));
+vi.mock("@/lib/push/client", () => client);
+
+import { usePushSubscription } from "../use-push-subscription";
+
+const SUBSCRIPTION = { endpoint: "https://push/x" };
+
+function setPermission(permission: string, answer = "granted") {
+  vi.stubGlobal("Notification", {
+    permission,
+    requestPermission: vi.fn().mockResolvedValue(answer),
+  });
+}
+
+async function mount() {
+  const view = renderHook(() => usePushSubscription());
+  await act(async () => {});
+  return view.result;
+}
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  setPermission("default");
+  client.isPushSupported.mockReturnValue(true);
+  client.syncPush.mockResolvedValue(null);
+  client.currentSubscription.mockResolvedValue(null);
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
 });
 
 describe("usePushSubscription", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mockGetSubscription.mockResolvedValue(null);
-
-    // Reset Notification mock
-    Object.defineProperty(window, "Notification", {
-      value: {
-        permission: "default",
-        requestPermission: vi.fn().mockResolvedValue("granted"),
-      },
-      writable: true,
-      configurable: true,
-    });
-
-    Object.defineProperty(navigator, "serviceWorker", {
-      value: { ready: mockReady },
-      writable: true,
-      configurable: true,
-    });
-
-    global.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      json: vi.fn().mockResolvedValue({ publicKey: "dGVzdA==" }),
+  it("starts off on a device that never turned reminders on", async () => {
+    const result = await mount();
+    expect(result.current).toMatchObject({
+      permission: "default",
+      subscribed: false,
+      loading: false,
+      checking: false,
     });
   });
 
-  it("starts with default permission and not subscribed", async () => {
-    const { usePushSubscription } = await import("../use-push-subscription");
-    const { result } = renderHook(() => usePushSubscription());
-    expect(result.current.permission).toBe("default");
-    expect(result.current.subscribed).toBe(false);
-    expect(result.current.loading).toBe(false);
-  });
-
-  it("sets permission from Notification.permission on mount", async () => {
-    Object.defineProperty(window, "Notification", {
-      value: { permission: "granted", requestPermission: vi.fn() },
-      writable: true,
-      configurable: true,
+  it("shows what this device is set to receive", async () => {
+    setPermission("granted");
+    client.syncPush.mockResolvedValue(["task_due"]);
+    const result = await mount();
+    expect(result.current).toMatchObject({
+      permission: "granted",
+      subscribed: true,
+      reminderTypes: ["task_due"],
+      checking: false,
     });
-    const { usePushSubscription } = await import("../use-push-subscription");
-    const { result } = renderHook(() => usePushSubscription());
-    await waitFor(() => expect(result.current.permission).toBe("granted"));
   });
 
-  it("sets subscribed=true if existing subscription found", async () => {
-    mockGetSubscription.mockResolvedValue({ endpoint: "https://push.example.com" });
-    const { usePushSubscription } = await import("../use-push-subscription");
-    const { result } = renderHook(() => usePushSubscription());
-    await waitFor(() => expect(result.current.subscribed).toBe(true));
+  it("says it is checking until the answer is in", async () => {
+    setPermission("granted");
+    let answer: (types: string[]) => void = () => {};
+    client.syncPush.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const result = await mount();
+    expect(result.current).toMatchObject({ checking: true, subscribed: false });
+    await act(async () => answer(["task_due"]));
+    expect(result.current).toMatchObject({ checking: false, subscribed: true });
   });
 
-  it("sets unsupported when Notification API missing", async () => {
-    const originalNotification = window.Notification;
-    // @ts-expect-error — testing missing API
-    delete window.Notification;
-    const { usePushSubscription } = await import("../use-push-subscription");
-    const { result } = renderHook(() => usePushSubscription());
+  it("falls back to the last known choice offline", async () => {
+    setPermission("granted");
+    client.syncPush.mockRejectedValue(new Error("offline"));
+    client.currentSubscription.mockResolvedValue(SUBSCRIPTION);
+    client.readChoice.mockReturnValue(["habit_nudge"]);
+    const result = await mount();
+    expect(result.current).toMatchObject({
+      subscribed: true,
+      reminderTypes: ["habit_nudge"],
+      checking: false,
+    });
+  });
+
+  it("is off when the sync fails and nothing is subscribed", async () => {
+    client.syncPush.mockRejectedValue(new Error("offline"));
+    expect((await mount()).current.subscribed).toBe(false);
+  });
+
+  it("is unsupported without the browser APIs, and subscribing does nothing", async () => {
+    client.isPushSupported.mockReturnValue(false);
+    const result = await mount();
     expect(result.current.permission).toBe("unsupported");
-    // Restore
-    Object.defineProperty(window, "Notification", {
-      value: originalNotification,
-      writable: true,
-      configurable: true,
+    await act(async () => result.current.subscribe());
+    expect(client.enablePush).not.toHaveBeenCalled();
+    expect(client.syncPush).not.toHaveBeenCalled();
+  });
+
+  it("subscribes once permission is given", async () => {
+    client.enablePush.mockResolvedValue(["task_due", "debt_due"]);
+    const result = await mount();
+    await act(async () => result.current.subscribe());
+    expect(result.current).toMatchObject({
+      permission: "granted",
+      subscribed: true,
+      reminderTypes: ["task_due", "debt_due"],
+      loading: false,
     });
   });
 
-  it("subscribe: requests permission, fetches VAPID key, and posts subscription", async () => {
-    const mockSub = {
-      toJSON: () => ({ endpoint: "https://push.example.com", keys: { p256dh: "a", auth: "b" } }),
-    };
-    mockSubscribe.mockResolvedValue(mockSub);
-
-    const { usePushSubscription } = await import("../use-push-subscription");
-    const { result } = renderHook(() => usePushSubscription());
-
-    await act(async () => {
-      await result.current.subscribe();
-    });
-
-    expect(result.current.subscribed).toBe(true);
-    expect(result.current.loading).toBe(false);
-    expect(global.fetch).toHaveBeenCalledWith("/api/push/vapid-public-key");
-    expect(global.fetch).toHaveBeenCalledWith(
-      "/api/push/subscribe",
-      expect.objectContaining({ method: "POST" })
-    );
+  it("stops when permission is refused", async () => {
+    setPermission("default", "denied");
+    const result = await mount();
+    await act(async () => result.current.subscribe());
+    expect(result.current).toMatchObject({ permission: "denied", subscribed: false });
+    expect(client.enablePush).not.toHaveBeenCalled();
   });
 
-  it("subscribe: does nothing when permission is unsupported", async () => {
-    const originalNotification = window.Notification;
-    // @ts-expect-error — testing missing API
-    delete window.Notification;
-    const { usePushSubscription } = await import("../use-push-subscription");
-    const { result } = renderHook(() => usePushSubscription());
-
+  it("stays off, and says why, when saving the device fails", async () => {
+    client.enablePush.mockRejectedValue(new Error("Could not save"));
+    const result = await mount();
     await act(async () => {
-      await result.current.subscribe();
+      await expect(result.current.subscribe()).rejects.toThrow("Could not save");
     });
-
-    expect(global.fetch).not.toHaveBeenCalled();
-    Object.defineProperty(window, "Notification", {
-      value: originalNotification,
-      writable: true,
-      configurable: true,
-    });
+    expect(result.current).toMatchObject({ subscribed: false, loading: false });
   });
 
-  it("subscribe: stops if permission not granted", async () => {
-    Object.defineProperty(window, "Notification", {
-      value: {
-        permission: "default",
-        requestPermission: vi.fn().mockResolvedValue("denied"),
-      },
-      writable: true,
-      configurable: true,
-    });
-    const { usePushSubscription } = await import("../use-push-subscription");
-    const { result } = renderHook(() => usePushSubscription());
+  it("notices notifications allowed or blocked in the phone's settings meanwhile", async () => {
+    setPermission("denied");
+    const result = await mount();
+    const comeBack = () =>
+      act(async () => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
 
-    await act(async () => {
-      await result.current.subscribe();
-    });
+    client.syncPush.mockResolvedValue(["task_due"]);
+    await comeBack();
+    expect(client.syncPush).toHaveBeenCalledTimes(1); // nothing changed
 
-    expect(result.current.subscribed).toBe(false);
-    expect(mockSubscribe).not.toHaveBeenCalled();
+    setPermission("granted");
+    await comeBack();
+    expect(result.current).toMatchObject({ permission: "granted", subscribed: true });
+
+    setPermission("denied");
+    client.syncPush.mockResolvedValue(null);
+    await comeBack();
+    expect(result.current).toMatchObject({ permission: "denied", subscribed: false });
   });
 
-  it("unsubscribe: calls API and unsubscribes from push manager", async () => {
-    const mockSubObj = {
-      endpoint: "https://push.example.com",
-      unsubscribe: mockUnsubscribe.mockResolvedValue(true),
-    };
-    mockGetSubscription.mockResolvedValue(mockSubObj);
+  it("unsubscribes", async () => {
+    client.syncPush.mockResolvedValue(["task_due"]);
+    const result = await mount();
+    await act(async () => result.current.unsubscribe());
+    expect(client.disablePush).toHaveBeenCalled();
+    expect(result.current).toMatchObject({ subscribed: false, loading: false });
+  });
 
-    const { usePushSubscription } = await import("../use-push-subscription");
-    const { result } = renderHook(() => usePushSubscription());
+  it("saves a new choice, and puts the old one back when that fails", async () => {
+    client.syncPush.mockResolvedValue(["task_due", "habit_nudge"]);
+    client.currentSubscription.mockResolvedValue(SUBSCRIPTION);
+    client.saveSubscription.mockResolvedValueOnce(["task_due"]);
+    const result = await mount();
+    await act(async () => result.current.changeReminderTypes(["task_due"]));
+    expect(client.saveSubscription).toHaveBeenCalledWith(SUBSCRIPTION, ["task_due"]);
+    expect(result.current.reminderTypes).toEqual(["task_due"]);
 
+    client.saveSubscription.mockRejectedValueOnce(new Error("offline"));
     await act(async () => {
-      await result.current.unsubscribe();
+      await expect(result.current.changeReminderTypes([])).rejects.toThrow("offline");
     });
+    await waitFor(() => expect(result.current.reminderTypes).toEqual(["task_due"]));
 
-    expect(global.fetch).toHaveBeenCalledWith(
-      "/api/push/unsubscribe",
-      expect.objectContaining({ method: "POST" })
-    );
-    expect(mockUnsubscribe).toHaveBeenCalled();
-    expect(result.current.subscribed).toBe(false);
+    client.currentSubscription.mockResolvedValue(null);
+    await act(async () => {
+      await expect(result.current.changeReminderTypes([])).rejects.toThrow("not subscribed");
+    });
   });
 });
