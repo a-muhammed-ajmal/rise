@@ -12,15 +12,15 @@ RISE is a single-user personal AI operating system that consolidates task manage
 
 - **Zero Regressions:** Ensure all 8 core functional modules render and operate error-free across updates.
 - **Architectural Parity:** Extend or remediate capabilities matching localized component and hook implementation styles.
-- **Testing Standard:** Maintain ≥ 85% Vitest line coverage strictly inside `lib/**` paths (excluding `lib/types/`). Current: 1779 tests, 97.28% lines — target met. The largest remaining gaps are `use-tasks.ts` (69.72%) and `use-is-desktop.ts` (0%).
+- **Testing Standard:** Maintain ≥ 85% Vitest line coverage strictly inside `lib/**` paths (excluding `lib/types/`). Current: 1756 tests, 97.24% lines — target met. The largest remaining gaps are `use-tasks.ts` (69.72%) and `use-is-desktop.ts` (0%).
 - **Authorization Verification:** Enforce explicit confirmation dialog gates for destructive AI assistant operations—never bypass `APPROVAL_TOOLS`.
 
 ## Tech Stack & Core Constraints
 
 - **Core Architecture:** Next.js 16.5.1 (App Router) · TypeScript Strict · Tailwind CSS v4 · shadcn/ui (`@base-ui/react`) · Supabase (Postgres + pgvector + RLS) · Google Gemini 3.5 Flash-Lite via `@google/genai` (SSE streaming + function calling) · Vitest + Testing Library · Playwright · Vercel.
 - **AI SDKs — Gemini only, and it must stay that way.** `@google/genai` drives
-  the chat assistant, the daily digest, and audio transcription. **Do not swap
-  any of them to another provider.** Cost is the binding constraint: this is a
+  the chat assistant and audio transcription. **Do not swap either of them to
+  another provider.** Cost is the binding constraint: this is a
   free-tier project and the Anthropic API bills per token with no free
   allowance. Three further things are load-bearing in chat specifically: the 91
   tool schemas are `@google/genai` `FunctionDeclaration`s, `lib/ai/mcp-schema.ts`
@@ -250,6 +250,7 @@ mistaken for a complete one. Helpers: `pageOf` / `pagedResult` / `rangeFor`.
 **Non-obvious behaviors in the tool handlers (`lib/ai/tool-handlers/`):**
 
 - `log_habit`: Uses fuzzy `ilike` name match, not ID lookup. First result wins — can silently log the wrong habit if names are similar. Upserts on `(habit_id, logged_date)`; accepts an optional `logged_date` (backdating), `note`, and `completed: false` for logging an explicit miss.
+- `get_daily_briefing`: Also the source of the daily digest, which is written **only when the user asks**. The nightly Vercel cron, its route and `CRON_SECRET` in the Next app were removed at the user's request; do not bring a scheduled digest back. Any failed read fails the whole call, so "nothing finished today" is never a hidden error.
 - `create_journal_entry`: Upserts on `(user_id, date)` — one entry per day. Calling it twice on the same date updates, never duplicates.
 - `remember_user_fact`: Writes to both `user_profile.facts` (JSONB column, drives profile context) AND `ai_memory` vector store via `storeMemory()` (drives semantic `recall_memories()`).
 - `recall_memories`: Merges `user_profile.facts` (all entries returned with `similarity: 1`, highest priority) and semantic `ai_memory` vector results — profile facts always rank first regardless of actual relevance.
@@ -377,7 +378,7 @@ lib/
                             schemas.ts holds the zod primitives used by more than one module
     chat-history.ts         summarizeToolResult() / buildToolHistoryContext() — tool results replayed into history
     memory.ts               Voyage AI (1024-dim pgvector) tracking logic with keyword fallback
-    models.ts               GEMINI_MODEL — the one Gemini model id (chat, digest, transcription); env override; geminiModelLabel() names it in Settings
+    models.ts               GEMINI_MODEL — the one Gemini model id (chat, transcription); env override; geminiModelLabel() names it in Settings
     mcp.ts                  MCP registry (read-only by default; optional reversible writes), auth guard, service-role ToolContext
     mcp-schema.ts           Gemini FunctionDeclaration → JSON Schema converter for MCP tools/list
     upload-helpers.ts       File upload parsing and text/audio extraction for chat attachments;

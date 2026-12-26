@@ -847,7 +847,7 @@ export const AUTO_TOOLS: FunctionDeclaration[] = [
   // ─── ANALYTICS & SEARCH ───────────────────────────────────────────────────────
   {
     name: 'get_daily_briefing',
-    description: "Get a summary of today's tasks, habits, goals, and finance status",
+    description: "Get today's full picture: tasks finished, due and overdue, tasks due tomorrow, habits, money in and out today, goals, budget warnings and follow-ups. Use it for a daily briefing, and for a digest or recap of the day when the user asks for one.",
     parameters: { type: Type.OBJECT, properties: {}, required: [] },
   },
   {

@@ -74,15 +74,11 @@ The tiers split on **MCP reach, not the in-app gate** — REVERSIBLE and APPROVA
 
 ---
 
-## AI Daily Digest
+## Daily Digest
 
-At **11:59 PM Dubai time** every day, a Vercel cron job fires `POST /api/ai/daily-digest`. The route:
+You get a digest only when you ask for one: "Give me my daily digest" in the Assistant. Nothing is written or saved on a schedule.
 
-1. Fetches the day's completed tasks, habit logs, transactions, pending tasks, and active goals via the Supabase service-role client
-2. Calls Gemini 3.5 Flash-Lite to generate a structured markdown digest (wins, finance, goals pulse, upcoming tasks, one insight)
-3. Saves the result as a note tagged `daily-digest` in the Knowledge module (inserted, or updated in place if the day's digest already exists)
-
-`CRON_SECRET` is required — the route authenticates on `Authorization: Bearer $CRON_SECRET` only, and returns `503` when the secret is missing. The `x-vercel-cron` header is never accepted as proof of a cron run: it is caller-controlled, so trusting it would let anyone trigger service-role reads and Gemini spend.
+The assistant reads the day with `get_daily_briefing` (tasks finished, due, overdue and due tomorrow, habits, money in and out today, goals, budget warnings, follow-ups) and writes a short recap: wins, money, goals, what is coming up, and one observation. It is saved as a note only if you ask for that.
 
 ---
 
@@ -162,7 +158,7 @@ Not scheduled through `pg_cron`: set the cadence under
 | Auth | Google OAuth via Supabase; single-user gate via `ALLOWED_USER_EMAIL` |
 | PWA | Service worker (`sw.js`) + Web Push at the exact minute (`web-push`, scheduled by pg_cron) |
 | Charts | Recharts |
-| Testing | Vitest 4 + Testing Library (1779 tests, 97.28% line coverage) + Playwright |
+| Testing | Vitest 4 + Testing Library (1756 tests, 97.24% line coverage) + Playwright |
 | Hosting | Vercel (Fluid Compute) |
 
 ---
@@ -335,9 +331,6 @@ NEXT_PUBLIC_VAPID_PUBLIC_KEY=
 # Auth gate
 ALLOWED_USER_EMAIL=    # only this email can log in
 
-# Cron security (optional but recommended)
-CRON_SECRET=           # random secret; set in Vercel env vars too
-
 # MCP connector (Claude)
 MCP_ACCESS_TOKEN=          # bearer token for Claude Code (/api/mcp)
 MCP_OAUTH_CLIENT_ID=       # OAuth client for claude.ai web / Desktop (any id)
@@ -452,22 +445,16 @@ nothing depends on remembering an undocumented dashboard click.
 
 `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`,
 `SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`, `APPROVAL_HMAC_SECRET`,
-`ALLOWED_USER_EMAIL`, `CRON_SECRET`.
-
-> `CRON_SECRET` is **required**, not optional. The daily-digest route fails
-> closed with `503` when it is unset or shorter than 16 characters — the route
-> spends money on Gemini and reads with the service-role key, so it will not run
-> without a credential to check.
+`ALLOWED_USER_EMAIL`.
 
 Optional: `VOYAGE_API_KEY` (keyword fallback without it), `VAPID_*` (push),
 `MCP_ACCESS_TOKEN` (Claude Code), `MCP_OAUTH_CLIENT_ID` / `MCP_OAUTH_CLIENT_SECRET`
 (claude.ai connector).
 
-The Supabase Edge Function secret store must separately contain `CRON_SECRET`
-for both notification senders, `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` /
+The Supabase Edge Function secret store must contain `CRON_SECRET` (a long
+random value) for both notification senders, `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` /
 `VAPID_SUBJECT` for `send-push`, and the `WHATSAPP_*` values for
-`send-whatsapp`. Use the same `CRON_SECRET` as Vercel; never copy these values
-into source control.
+`send-whatsapp`. Never copy these values into source control.
 
 **2. Migrations** — apply every file in `supabase/migrations/` in filename order. There are currently 28 files: `001` … `023` plus five timestamped migrations (three hardening, one for the `avatars` bucket, one for push reminders).
 Migrations are append-only; never edit an applied file.
@@ -524,19 +511,13 @@ Supabase Dashboard → Authentication → Password Security. This is an account-
 control and is not applied by SQL migrations. The database security advisor should
 then return no warnings.
 
-**5. Cron** — the Vercel cron (`59 19 * * *` UTC = 11:59 PM Dubai) fires the
-daily digest automatically on Pro/Enterprise; Vercel attaches
-`Authorization: Bearer $CRON_SECRET` itself. On Hobby, point an external cron
-(e.g. cron-job.org) at `POST /api/ai/daily-digest` with that same header.
-
-Confirm the endpoint is not publicly triggerable:
+**5. Schedules** — Vercel runs none. Phone reminders are scheduled by pg_cron and
+WhatsApp reminders in the Supabase Dashboard. Confirm the reminder job is not
+publicly triggerable:
 
 ```bash
-# Must return 401 — the x-vercel-cron header is caller-controlled and untrusted
-curl -i -X POST https://<your-app>/api/ai/daily-digest -H 'x-vercel-cron: 1'
-
-# Must return 405 — there is no GET handler
-curl -i https://<your-app>/api/ai/daily-digest
+# Must return 401 — there is no token
+curl -i -X POST https://<your-app>/api/push/dispatch
 ```
 
 **6. MCP** — confirm no destructive tool is reachable over the connector:
@@ -556,9 +537,9 @@ curl -s https://<your-app>/api/mcp \
 
 | Metric | Value |
 | --- | --- |
-| Test count | 1779 passing across 90 test files |
-| Line coverage | 97.28% on `lib/**` |
+| Test count | 1756 passing across 87 test files |
+| Line coverage | 97.24% on `lib/**` |
 | DB tables | 33 (RLS enabled on all) |
 | AI tools | 91 (65 AUTO + 17 REVERSIBLE + 9 APPROVAL) |
 | Migrations | 28 files (001–023 plus 5 timestamped migrations: 3 hardening, 1 `avatars` bucket, 1 push reminders) |
-| Last phase | Phase 40 — Reminders offered on the phone itself |
+| Last phase | Phase 41 — Daily digest only when asked |

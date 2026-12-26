@@ -23,7 +23,6 @@ jobs:
       ALLOWED_USER_EMAIL: ci@example.com
       GEMINI_API_KEY: ci-gemini-key
       APPROVAL_HMAC_SECRET: ci-approval-secret-at-least-32-characters
-      CRON_SECRET: ci-cron-secret-at-least-32-characters
 
     steps:
       - uses: actions/checkout@v4

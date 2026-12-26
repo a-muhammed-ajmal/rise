@@ -1406,7 +1406,9 @@ describe("executeTool", () => {
 
       const tableMap: Record<string, ReturnType<typeof createMockQuery>> = {
         tasks: makeResolvable([{ title: "Review PR", priority: "high" }]),
-        habits: makeResolvable([{ name: "Exercise", icon: "🏃" }]),
+        habits: makeResolvable([
+          { id: "h-1", name: "Exercise", icon: "🏃", target_days: [2] },
+        ]),
         habit_logs: makeResolvable([]),
         goals: makeResolvable([{ title: "Ship RISE", progress: 60 }]),
         budgets: makeResolvable([{ category: "Food", amount: 500 }]),
@@ -1427,6 +1429,8 @@ describe("executeTool", () => {
     // habit_logs rows carry habit_id; the done flag previously compared that
     // id set against habit *names*, so every habit reported done: false.
     it("marks a habit done by matching the logged habit_id", async () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date("2026-06-23T12:00:00Z")); // a Tuesday
       const mock = setupMockSupabase({});
       const makeResolvable = (data: unknown) => {
         const q = createMockQuery();
@@ -1442,8 +1446,9 @@ describe("executeTool", () => {
       const tableMap: Record<string, ReturnType<typeof createMockQuery>> = {
         tasks: makeResolvable([]),
         habits: makeResolvable([
-          { id: "h-1", name: "Exercise", icon: "🏃" },
-          { id: "h-2", name: "Read", icon: "📖" },
+          { id: "h-1", name: "Exercise", icon: "🏃", target_days: [1] },
+          { id: "h-2", name: "Read", icon: "📖", target_days: [2] },
+          { id: "h-3", name: "Swim", icon: "🏊", target_days: [1] },
         ]),
         habit_logs: makeResolvable([{ habit_id: "h-1" }]),
         goals: makeResolvable([]),
@@ -1458,10 +1463,110 @@ describe("executeTool", () => {
         habits: Array<{ id: string; name: string; done: boolean }>;
       };
 
+      // Exercise was done on a day off; Swim is neither due today nor done.
       expect(data.habits).toEqual([
         { id: "h-1", name: "Exercise", icon: "🏃", done: true },
         { id: "h-2", name: "Read", icon: "📖", done: false },
       ]);
+    });
+
+    // The daily digest is written from this, when the user asks for one.
+    describe("what a digest of the day needs", () => {
+      const mine = { user_id: mockUser.id, deleted_at: null };
+      const brief = (tables: Record<string, Row[]>) => {
+        const db = new FakeAdmin(tables);
+        return { db, run: () => executeTool("get_daily_briefing", {}, { supabase: db.client, userId: mockUser.id }) };
+      };
+
+      beforeEach(() => {
+        vi.useFakeTimers();
+        // 11:00 PM on 23/06/2026 in Dubai.
+        vi.setSystemTime(new Date("2026-06-23T19:00:00Z"));
+      });
+
+      it("lists what was finished since midnight in Dubai", async () => {
+        const done = { ...mine, status: "done", due_date: null };
+        const { run } = brief({
+          tasks: [
+            { ...done, title: "Just after midnight", completed_at: "2026-06-22T20:30:00+00:00" },
+            { ...done, title: "This evening", completed_at: "2026-06-23T18:00:00+00:00" },
+            { ...done, title: "Last night", completed_at: "2026-06-22T19:30:00+00:00" },
+            { ...done, title: "Deleted", completed_at: "2026-06-23T18:00:00+00:00", deleted_at: "2026-06-23T18:30:00+00:00" },
+            { ...done, title: "Someone else's", completed_at: "2026-06-23T18:00:00+00:00", user_id: "other" },
+          ],
+        });
+        const result = await run();
+        expect(result.success).toBe(true);
+        expect(result.data).toMatchObject({
+          completedToday: [{ title: "This evening" }, { title: "Just after midnight" }],
+        });
+      });
+
+      it("sorts open tasks into overdue, today and tomorrow", async () => {
+        const open = { ...mine, status: "todo", completed_at: null };
+        const { run } = brief({
+          tasks: [
+            { ...open, title: "Late", due_date: "2026-06-22" },
+            { ...open, title: "Now", due_date: "2026-06-23" },
+            { ...open, title: "Next", due_date: "2026-06-24" },
+            { ...open, title: "Later", due_date: "2026-06-25" },
+          ],
+        });
+        const { data } = await run();
+        expect(data).toMatchObject({
+          overdueTasks: [{ title: "Late" }],
+          todayTasks: [{ title: "Now" }],
+          tomorrowTasks: [{ title: "Next" }],
+          completedToday: [],
+        });
+      });
+
+      it("keeps the most important tasks when there are too many", async () => {
+        const many = (due_date: string): Row[] => [
+          ...Array.from({ length: 12 }, (_, i) => ({ title: `Minor ${i}`, priority: "P4" })),
+          { title: "Submit papers", priority: "P1" },
+        ].map((task) => ({ ...mine, status: "todo", completed_at: null, due_date, ...task }));
+        const { run } = brief({
+          tasks: [...many("2026-06-22"), ...many("2026-06-23"), ...many("2026-06-24")],
+        });
+        const { data } = await run();
+        for (const [list, length] of [["overdueTasks", 5], ["todayTasks", 10], ["tomorrowTasks", 10]]) {
+          expect(data).toHaveProperty(`${list}.0.title`, "Submit papers");
+          expect(data).toHaveProperty(`${list}.length`, length);
+        }
+      });
+
+      it("adds up today's money without transfers", async () => {
+        const today = { ...mine, category: "Food", date: "2026-06-23" };
+        const { run } = brief({
+          transactions: [
+            { ...today, type: "expense", amount: 0.1 },
+            { ...today, type: "expense", amount: 0.2 },
+            { ...today, type: "income", amount: 500, category: "Salary" },
+            { ...today, type: "transfer", amount: 900 },
+            { ...today, type: "adjustment", amount: -40 },
+            { ...today, type: "expense", amount: 70, date: "2026-06-22" },
+            { ...today, type: "expense", amount: 80, deleted_at: "2026-06-23T10:00:00+00:00" },
+            { ...today, type: "expense", amount: 90, user_id: "other" },
+          ],
+        });
+        const { data } = await run();
+        expect(data).toMatchObject({ moneyToday: { income: 500, expenses: 0.3 } });
+        expect(data).toHaveProperty("moneyToday.transactions.length", 3);
+      });
+
+      it.each(["tasks", "habits", "habit_logs", "goals", "budgets", "transactions", "interactions"])(
+        "says it failed when %s cannot be read, instead of an empty day",
+        async (table) => {
+          vi.spyOn(console, "error").mockImplementation(() => {});
+          const { db, run } = brief({});
+          db.broken.add(table);
+          expect(await run()).toEqual({
+            success: false,
+            message: "Something went wrong. Please try again.",
+          });
+        },
+      );
     });
   });
 

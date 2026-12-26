@@ -1,10 +1,10 @@
 /**
- * The one place the Gemini model id lives. Chat, the daily digest and audio
- * transcription all read it from here.
+ * The one place the Gemini model id lives. Chat and audio transcription both
+ * read it from here.
  *
  * Google retires Gemini model ids on its own schedule, and a retired id fails
  * every call with a 404. `GEMINI_MODEL` lets a deployment move to a replacement
- * by changing an environment variable instead of three source files.
+ * by changing an environment variable instead of the source.
  */
 export const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
 

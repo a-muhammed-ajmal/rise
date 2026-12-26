@@ -13,6 +13,11 @@ type Result = {
 type Filter = (row: Row) => boolean;
 
 const comparable = (value: unknown): string => String(value);
+// Postgres compares instants, whatever offset each one is written with.
+const atLeast = (value: unknown, bound: string): boolean =>
+  bound.includes("T")
+    ? Date.parse(comparable(value)) >= Date.parse(bound)
+    : comparable(value) >= bound;
 
 function parseOr(expression: string): Filter {
   // Only the two shapes dispatch.ts writes: a.op.value and and(a.op.value,…).
@@ -70,6 +75,15 @@ export class FakeAdmin {
     let action: "select" | "insert" | "upsert" | "update" | "delete" = "select";
     let values: Row = {};
     let newRows: Row[] = [];
+    let max = Infinity;
+    const orders: { column: string; ascending: boolean }[] = [];
+    const inOrder = (a: Row, b: Row): number => {
+      for (const { column, ascending } of orders) {
+        const [x, y] = [comparable(a[column]), comparable(b[column])];
+        if (x !== y) return x < y === ascending ? -1 : 1;
+      }
+      return 0;
+    };
 
     const run = (): Result => {
       const failing = this.failNext.findIndex(
@@ -108,7 +122,7 @@ export class FakeAdmin {
       if (action === "delete") {
         this.tables[table] = rows.filter((row) => !matches.includes(row));
       }
-      return { data: matches, error: null };
+      return { data: matches.sort(inOrder).slice(0, max), error: null };
     };
     const first = (): Result => {
       const { data, error } = run();
@@ -142,7 +156,14 @@ export class FakeAdmin {
         action = "delete";
         return query;
       },
-      order: () => query,
+      order: (column: string, { ascending = true } = {}) => {
+        orders.push({ column, ascending });
+        return query;
+      },
+      limit: (count: number) => {
+        max = count;
+        return query;
+      },
       eq: (column: string, value: unknown) => add((r) => r[column] === value),
       neq: (column: string, value: unknown) => add((r) => r[column] !== value),
       is: (column: string, value: null) => add((r) => (r[column] ?? null) === value),
@@ -150,7 +171,9 @@ export class FakeAdmin {
         add((r) => op === "is" && (r[column] ?? null) !== value),
       in: (column: string, list: unknown[]) => add((r) => list.includes(r[column])),
       gte: (column: string, value: string) =>
-        add((r) => r[column] != null && comparable(r[column]) >= value),
+        add((r) => r[column] != null && atLeast(r[column], value)),
+      lt: (column: string, value: string) =>
+        add((r) => r[column] != null && !atLeast(r[column], value)),
       lte: (column: string, value: string) =>
         add((r) => r[column] != null && comparable(r[column]).slice(0, value.length) <= value),
       or: (expression: string) => add(parseOr(expression)),

@@ -1,10 +1,4 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "regions": ["bom1"],
-  "crons": [
-    {
-      "path": "/api/ai/daily-digest",
-      "schedule": "59 19 * * *"
-    }
-  ]
+  "regions": ["bom1"]
 }

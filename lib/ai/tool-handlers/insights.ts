@@ -20,16 +20,7 @@ const GetAnalyticsInput = z.object({
 export const insightHandlers = {
   get_daily_briefing: async ({ supabase, userId, today }) => {
     const monthStart = format(startOfMonth(parseISO(today)), "yyyy-MM-dd");
-    const [
-      { data: todayTasks },
-      { data: overdue },
-      { data: habits },
-      { data: todayLogs },
-      { data: goals },
-      { data: budgets },
-      { data: monthExpenses },
-      { data: followUps },
-    ] = await Promise.all([
+    const results = await Promise.all([
       supabase
         .from("tasks")
         .select("title, priority")
@@ -37,6 +28,8 @@ export const insightHandlers = {
         .is("deleted_at", null)
         .neq("status", "done")
         .eq("due_date", today)
+        // Most important first, so the limit never cuts a P1.
+        .order("priority")
         .limit(10),
       supabase
         .from("tasks")
@@ -45,14 +38,33 @@ export const insightHandlers = {
         .is("deleted_at", null)
         .neq("status", "done")
         .lt("due_date", today)
+        .order("due_date")
+        .order("priority")
         .limit(5),
       supabase
-        .from("habits")
-        .select("id, name, icon")
+        .from("tasks")
+        .select("title, priority")
         .eq("user_id", userId)
         .is("deleted_at", null)
-        .eq("active", true)
-        .contains("target_days", [todayDOW()]),
+        .neq("status", "done")
+        .eq("due_date", addDaysISO(today, 1))
+        .order("priority")
+        .limit(10),
+      supabase
+        .from("tasks")
+        .select("title, priority")
+        .eq("user_id", userId)
+        .is("deleted_at", null)
+        .eq("status", "done")
+        // completed_at is timestamptz — the day starts at midnight in Dubai.
+        .gte("completed_at", `${today}T00:00:00+04:00`)
+        .order("completed_at", { ascending: false }),
+      supabase
+        .from("habits")
+        .select("id, name, icon, target_days")
+        .eq("user_id", userId)
+        .is("deleted_at", null)
+        .eq("active", true),
       supabase
         .from("habit_logs")
         .select("habit_id")
@@ -81,6 +93,15 @@ export const insightHandlers = {
         .is("deleted_at", null)
         .eq("type", "expense")
         .gte("date", monthStart),
+      // Transfers and adjustments move money between wallets, so they are
+      // neither earned nor spent.
+      supabase
+        .from("transactions")
+        .select("type, category, amount")
+        .eq("user_id", userId)
+        .is("deleted_at", null)
+        .in("type", ["income", "expense"])
+        .eq("date", today),
       // !inner turns the embedded contact into a join filter, so a follow-up
       // whose contact has been deleted drops out of the briefing entirely
       // rather than surfacing with the deleted contact's name attached.
@@ -95,6 +116,30 @@ export const insightHandlers = {
         .limit(5),
     ]);
 
+    // A failed read would come out as "nothing finished today" — report the
+    // failure instead.
+    const failed = results.find((result) => result.error);
+    if (failed) return dbErr("get_daily_briefing", failed.error);
+    const [
+      { data: todayTasks },
+      { data: overdue },
+      { data: tomorrowTasks },
+      { data: completedToday },
+      { data: habits },
+      { data: todayLogs },
+      { data: goals },
+      { data: budgets },
+      { data: monthExpenses },
+      { data: todayMoney },
+      { data: followUps },
+    ] = results;
+
+    const totalToday = (type: string) => {
+      const total = (todayMoney ?? [])
+        .filter((t) => t.type === type)
+        .reduce((sum, t) => sum + t.amount, 0);
+      return Math.round(total * 100) / 100;
+    };
     const loggedIds = new Set(
       (todayLogs ?? []).map((l: { habit_id: string }) => l.habit_id),
     );
@@ -112,13 +157,25 @@ export const insightHandlers = {
       data: {
         todayTasks,
         overdueTasks: overdue,
-        // loggedIds holds habit_id — match on id, not name.
-        habits: (habits ?? []).map(
-          (h: { id: string; name: string; icon: string }) => ({
-            ...h,
-            done: loggedIds.has(h.id),
-          }),
-        ),
+        tomorrowTasks,
+        completedToday,
+        moneyToday: {
+          income: totalToday("income"),
+          expenses: totalToday("expense"),
+          transactions: todayMoney,
+        },
+        // loggedIds holds habit_id — match on id, not name. A habit done on a
+        // day it is not scheduled for still counts.
+        habits: (habits ?? [])
+          .filter(
+            (h) => h.target_days.includes(todayDOW()) || loggedIds.has(h.id),
+          )
+          .map(({ id, name, icon }) => ({
+            id,
+            name,
+            icon,
+            done: loggedIds.has(id),
+          })),
         goals,
         budgetWarnings,
         followUps,
