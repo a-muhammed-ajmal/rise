@@ -77,9 +77,10 @@ type TabViewConfig = {
 };
 
 /**
- * What each tab can be sorted and grouped by. Today is what is due now, so
- * "Date added" is left out; Done orders by completion, newest first, and has
- * no Status grouping because every row there has the same status.
+ * What each tab can be sorted and grouped by. Every tab starts sorted by due
+ * date and not grouped. Today is what is due now, so "Date added" is left out;
+ * Done can also be ordered by completion, and has no Status grouping because
+ * every row there has the same status.
  */
 export const TAB_VIEW_CONFIG: Record<TaskTab, TabViewConfig> = {
   today: {
@@ -93,9 +94,9 @@ export const TAB_VIEW_CONFIG: Record<TaskTab, TabViewConfig> = {
     defaults: { sort: "due_date", group: "none", view: "list" },
   },
   completed: {
-    sorts: ["completed_at", "due_date", "priority", "title"],
+    sorts: ["due_date", "completed_at", "priority", "title"],
     groups: ["none", "completed", "priority", "project", "label"],
-    defaults: { sort: "completed_at", group: "none", view: "list" },
+    defaults: { sort: "due_date", group: "none", view: "list" },
   },
 };
 
@@ -175,6 +176,19 @@ function compareDue(a: ViewTask, b: ViewTask): number {
   return newestFirst(a.created_at, b.created_at);
 }
 
+/**
+ * Due date on the Done tab: latest first, so what was just finished is at the
+ * top and "Load more" adds at the bottom. Undated last; on the same day the
+ * newest completion comes first.
+ */
+function compareDueLatest(a: ViewTask, b: ViewTask): number {
+  return (
+    newestFirst(a.due_date, b.due_date) ||
+    newestFirst(a.completed_at, b.completed_at) ||
+    compareDue(a, b)
+  );
+}
+
 const COMPARATORS: Record<TaskSort, (a: ViewTask, b: ViewTask) => number> = {
   due_date: compareDue,
   priority: (a, b) =>
@@ -201,8 +215,10 @@ const COMPARATORS: Record<TaskSort, (a: ViewTask, b: ViewTask) => number> = {
 export function sortTasks<T extends ViewTask>(
   tasks: readonly T[],
   sort: TaskSort,
+  tab: TaskTab = "all",
 ): T[] {
-  return [...tasks].sort(COMPARATORS[sort]);
+  const latestFirst = tab === "completed" && sort === "due_date";
+  return [...tasks].sort(latestFirst ? compareDueLatest : COMPARATORS[sort]);
 }
 
 // ── Grouping ─────────────────────────────────────────────────────────────────
@@ -408,6 +424,13 @@ export function countOverdue(
 export const VIEW_OPTIONS_STORAGE_KEY = "rise-task-view-options";
 
 /**
+ * Raised when the default sort or group changes. All tabs are saved together,
+ * so an older save holds the old defaults next to real choices; its sorts and
+ * groups are dropped once and only the layouts are kept.
+ */
+export const VIEW_OPTIONS_VERSION = 2;
+
+/**
  * Stored choices, validated tab by tab: anything missing, malformed or not
  * offered on that tab falls back to the tab's default.
  */
@@ -422,6 +445,7 @@ export function parseViewOptions(raw: string | null): TaskViewOptions {
   }
   if (typeof parsed !== "object" || parsed === null) return options;
 
+  const current = Reflect.get(parsed, "version") === VIEW_OPTIONS_VERSION;
   for (const tab of TASK_TABS) {
     const stored: unknown = Reflect.get(parsed, tab);
     if (typeof stored !== "object" || stored === null) continue;
@@ -429,15 +453,15 @@ export function parseViewOptions(raw: string | null): TaskViewOptions {
     const group: unknown = Reflect.get(stored, "group");
     const view: unknown = Reflect.get(stored, "view");
     const { sorts, groups } = TAB_VIEW_CONFIG[tab];
-    if (isTaskSort(sort) && sorts.includes(sort)) options[tab].sort = sort;
-    if (isTaskGroup(group) && groups.includes(group))
+    if (current && isTaskSort(sort) && sorts.includes(sort))
+      options[tab].sort = sort;
+    if (current && isTaskGroup(group) && groups.includes(group))
       options[tab].group = group;
-    // Saved before layouts were remembered: no view, so the default stays.
     if (isTaskViewMode(view)) options[tab].view = view;
   }
   return options;
 }
 
 export function serializeViewOptions(options: TaskViewOptions): string {
-  return JSON.stringify(options);
+  return JSON.stringify({ version: VIEW_OPTIONS_VERSION, ...options });
 }

@@ -448,3 +448,48 @@ describe("useTasks restoreTasks (undo a completion)", () => {
     });
   });
 });
+
+describe("useTasks bulkUpdate", () => {
+  beforeEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+    setupQueryResolve([]);
+  });
+
+  it("saves each change to its own tasks, skips deleted ones, then refetches", async () => {
+    const { result } = renderHook(() => useTasks("all"));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    vi.clearAllMocks();
+
+    await act(async () => {
+      await result.current.bulkUpdate([
+        { ids: ["a", "b"], patch: { due_date: "2026-06-24" } },
+        { ids: ["c"], patch: { priority: "P1" } },
+      ]);
+    });
+
+    expect(mockQueryChain.update).toHaveBeenCalledTimes(2);
+    expect(mockQueryChain.update).toHaveBeenCalledWith({
+      due_date: "2026-06-24",
+    });
+    expect(mockQueryChain.update).toHaveBeenCalledWith({ priority: "P1" });
+    expect(mockQueryChain.in).toHaveBeenCalledWith("id", ["a", "b"]);
+    expect(mockQueryChain.in).toHaveBeenCalledWith("id", ["c"]);
+    expect(mockQueryChain.is).toHaveBeenCalledWith("deleted_at", null);
+    expect(mockQueryChain.select).toHaveBeenCalled();
+  });
+
+  it("throws when a change is not saved, after refetching what was", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { result } = renderHook(() => useTasks("all"));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    vi.clearAllMocks();
+    setupQueryError("db down");
+    await act(async () => {
+      await expect(
+        result.current.bulkUpdate([{ ids: ["a"], patch: { priority: "P1" } }]),
+      ).rejects.toThrow("db down");
+    });
+    expect(mockQueryChain.select).toHaveBeenCalled();
+  });
+});

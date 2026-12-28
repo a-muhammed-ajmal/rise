@@ -19,7 +19,7 @@ The AI isn't just a chatbot. It can create a task, log an expense, mark a habit 
 | Module | What it does |
 | --- | --- |
 | **Dashboard** | Daily overview — tasks due, habits to log, goal progress, and recent transactions at a glance |
-| **Productivity** | Tasks with priority, due dates, repeats, subtasks, tags, attachments. Filter tabs (Today / All / Done), sort, group, and list / grid / calendar views |
+| **Productivity** | Tasks with priority, due dates, repeats, subtasks, tags, attachments. Filter tabs (Today / All / Done), sort, group, and list / grid / calendar views. Select several to complete, reprioritise, reschedule, remind, move or delete them together |
 | **Projects** | Dedicated workspace with 8 fixed category tabs (personal, professional, financial, wellness, relationship, vision, legal, default); project cards per category; task drill-down per project; Area field on tasks filters the project dropdown |
 | **Finance** | AED income/expense/transfer ledger with category budgets, debt tracking, live wallet balances, and a net-worth summary (wallets + owed to you − you owe) |
 | **Wellness** | Habit tracker with daily/weekly schedules, reminder times, streak logic, and 30-day progress view |
@@ -158,7 +158,7 @@ Not scheduled through `pg_cron`: set the cadence under
 | Auth | Google OAuth via Supabase; single-user gate via `ALLOWED_USER_EMAIL` |
 | PWA | Service worker (`sw.js`) + Web Push at the exact minute (`web-push`, scheduled by pg_cron) |
 | Charts | Recharts |
-| Testing | Vitest 4 + Testing Library (1765 tests, 97.25% line coverage) + Playwright |
+| Testing | Vitest 4 + Testing Library (1790 tests, 97.45% line coverage) + Playwright |
 | Hosting | Vercel (Fluid Compute) |
 
 ---
@@ -537,9 +537,9 @@ curl -s https://<your-app>/api/mcp \
 
 | Metric | Value |
 | --- | --- |
-| Test count | 1765 passing across 89 test files |
-| Line coverage | 97.25% on `lib/**` |
+| Test count | 1790 passing across 92 test files |
+| Line coverage | 97.45% on `lib/**` |
 | DB tables | 33 (RLS enabled on all) |
 | AI tools | 91 (65 AUTO + 17 REVERSIBLE + 9 APPROVAL) |
 | Migrations | 28 files (001–023 plus 5 timestamped migrations: 3 hardening, 1 `avatars` bucket, 1 push reminders) |
-| Last phase | Phase 42 — Days start at midnight in Dubai |
+| Last phase | Phase 43 — Every task list sorts by due date, and selected tasks can be edited together |

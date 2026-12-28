@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   TAB_VIEW_CONFIG,
   TASK_TABS,
+  VIEW_OPTIONS_VERSION,
   activeViewOptionCount,
   completedBucket,
   countOverdue,
@@ -52,22 +53,14 @@ describe("tab configuration", () => {
     }
   });
 
-  it("defaults Today and All to due date, Done to newest completed", () => {
-    expect(TAB_VIEW_CONFIG.today.defaults).toEqual({
-      sort: "due_date",
-      group: "none",
-      view: "list",
-    });
-    expect(TAB_VIEW_CONFIG.all.defaults).toEqual({
-      sort: "due_date",
-      group: "none",
-      view: "list",
-    });
-    expect(TAB_VIEW_CONFIG.completed.defaults).toEqual({
-      sort: "completed_at",
-      group: "none",
-      view: "list",
-    });
+  it("defaults every tab to due date, not grouped", () => {
+    for (const tab of TASK_TABS) {
+      expect(TAB_VIEW_CONFIG[tab].defaults).toEqual({
+        sort: "due_date",
+        group: "none",
+        view: "list",
+      });
+    }
   });
 
   it("never offers a grouping where every task would land in one section", () => {
@@ -124,10 +117,7 @@ describe("activeViewOptionCount", () => {
       activeViewOptionCount("today", { sort: "due_date", group: "none" }),
     ).toBe(0);
     expect(
-      activeViewOptionCount("completed", {
-        sort: "completed_at",
-        group: "none",
-      }),
+      activeViewOptionCount("completed", { sort: "due_date", group: "none" }),
     ).toBe(0);
   });
 
@@ -140,13 +130,12 @@ describe("activeViewOptionCount", () => {
     ).toBe(2);
   });
 
-  it("measures against the tab's own default", () => {
-    // Due date is the default on All but not on Done.
+  it("counts completion order on Done as a change from the default", () => {
     expect(
-      activeViewOptionCount("all", { sort: "due_date", group: "none" }),
-    ).toBe(0);
-    expect(
-      activeViewOptionCount("completed", { sort: "due_date", group: "none" }),
+      activeViewOptionCount("completed", {
+        sort: "completed_at",
+        group: "none",
+      }),
     ).toBe(1);
   });
 
@@ -224,6 +213,31 @@ describe("sortTasks — due date", () => {
       task({ id: "new", created_at: "2026-06-01T00:00:00Z" }),
     ];
     expect(ids(sortTasks(tasks, "due_date"))).toEqual(["new", "old"]);
+  });
+
+  it("runs latest first on Done, undated last, ties by newest completion", () => {
+    const tasks = [
+      task({ id: "none", completed_at: "2026-06-23T10:00:00Z" }),
+      task({ id: "old", due_date: "2026-06-01" }),
+      task({
+        id: "today-early",
+        due_date: TODAY,
+        completed_at: "2026-06-23T05:00:00Z",
+      }),
+      task({
+        id: "today-late",
+        due_date: TODAY,
+        completed_at: "2026-06-23T09:00:00Z",
+      }),
+    ];
+    expect(ids(sortTasks(tasks, "due_date", "completed"))).toEqual([
+      "today-late",
+      "today-early",
+      "old",
+      "none",
+    ]);
+    // The other tabs keep the most overdue on top.
+    expect(ids(sortTasks(tasks, "due_date", "today"))[0]).toBe("old");
   });
 
   it("does not mutate the input", () => {
@@ -495,16 +509,24 @@ describe("parseViewOptions / serializeViewOptions", () => {
     expect(parseViewOptions(serializeViewOptions(options))).toEqual(options);
   });
 
-  it("keeps sort and group saved before layouts were remembered, defaulting to list", () => {
+  // An older save holds the old Done default (completed_at) as if it was chosen.
+  it("drops the sort and group of a save from before the defaults changed, keeping the layout", () => {
     const parsed = parseViewOptions(
-      JSON.stringify({ all: { sort: "priority", group: "label" } }),
+      JSON.stringify({
+        all: { sort: "priority", group: "label", view: "grid" },
+        completed: { sort: "completed_at", group: "none", view: "list" },
+      }),
     );
-    expect(parsed.all).toEqual({ sort: "priority", group: "label", view: "list" });
+    expect(parsed.all).toEqual({ sort: "due_date", group: "none", view: "grid" });
+    expect(parsed.completed.sort).toBe("due_date");
   });
 
   it("drops an unknown layout and keeps the rest of the tab", () => {
     const parsed = parseViewOptions(
-      JSON.stringify({ today: { sort: "title", group: "none", view: "board" } }),
+      JSON.stringify({
+        version: VIEW_OPTIONS_VERSION,
+        today: { sort: "title", group: "none", view: "board" },
+      }),
     );
     expect(parsed.today).toEqual({ sort: "title", group: "none", view: "list" });
   });
@@ -512,6 +534,7 @@ describe("parseViewOptions / serializeViewOptions", () => {
   it("drops a choice the tab does not offer, keeping the valid half", () => {
     const parsed = parseViewOptions(
       JSON.stringify({
+        version: VIEW_OPTIONS_VERSION,
         today: { sort: "created_at", group: "priority" }, // Date added is not on Today
         completed: { sort: "completed_at", group: "status" }, // no Status on Done
         all: "broken",

@@ -3,10 +3,13 @@
 import { useState, useMemo } from "react";
 import { useProjects } from "@/lib/hooks/use-projects";
 import { useTasks } from "@/lib/hooks/use-tasks";
+import { useTaskSelection } from "@/lib/hooks/use-task-selection";
 import type { TaskSnapshotData } from "@/lib/data/tasks";
 import type { ServerSnapshot } from "@/lib/data/snapshot";
 import { TaskCard } from "@/components/productivity/task-card";
 import { TaskPopup } from "@/components/productivity/task-popup";
+import { SelectToggle } from "@/components/productivity/select-toggle";
+import { TaskToolbar } from "@/components/productivity/task-toolbar";
 import { AddProjectDialog } from "@/components/productivity/add-project-dialog";
 import { ProjectForm } from "@/components/productivity/project-form";
 import { PROJECT_CATEGORIES, PROJECT_COLOR_CLASS } from "@/components/productivity/task-constants";
@@ -33,6 +36,7 @@ import {
 } from "lucide-react";
 import { formatDate } from "@/lib/format";
 import { completeWithUndo } from "@/lib/tasks/complete-with-undo";
+import { sortTasks } from "@/lib/tasks/view-options";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import type { Project, ProjectCategory, Task } from "@/lib/types/database";
@@ -56,11 +60,12 @@ export function ProjectsView({ initial }: { initial: ProjectsInitial }) {
   // Snapshot, not an id looked up in `tasks`: moving a task to another project
   // would drop it out of this project's query and unmount the popup mid-save.
   const [detailTask, setDetailTask] = useState<Task | null>(null);
+  const selection = useTaskSelection();
 
   const { projects, loading: projectsLoading, createProject, updateProject, deleteProject } =
     useProjects(initial.projects);
 
-  const { tasks, loading: tasksLoading, createTask, updateTask, completeTask, restoreTasks, deleteTask, duplicateTask, starTask, refresh } =
+  const { tasks, loading: tasksLoading, createTask, updateTask, completeTask, restoreTasks, deleteTask, duplicateTask, starTask, bulkComplete, bulkDelete, bulkUpdate, refresh } =
     useTasks(selectedProject ? "project" : "all", selectedProject?.id, initial.tasks);
 
   // Kanban columns: group by category, hide empty, sort projects by created_at desc
@@ -74,6 +79,9 @@ export function ProjectsView({ initial }: { initial: ProjectsInitial }) {
       })).filter((col) => col.projects.length > 0),
     [projects],
   );
+
+  // By due date, like the Tasks page.
+  const sortedTasks = useMemo(() => sortTasks(tasks, "due_date"), [tasks]);
 
   // Task count per project (for kanban cards) — derived from the all-tasks fetch
   const taskCountByProject = useMemo(() => {
@@ -96,7 +104,10 @@ export function ProjectsView({ initial }: { initial: ProjectsInitial }) {
   async function handleDeleteProject() {
     if (!deleteProjectId) return;
     await deleteProject(deleteProjectId);
-    if (selectedProject?.id === deleteProjectId) setSelectedProject(null);
+    if (selectedProject?.id === deleteProjectId) {
+      setSelectedProject(null);
+      selection.exit();
+    }
     toast.success("Project deleted");
     setDeleteProjectId(null);
   }
@@ -120,9 +131,9 @@ export function ProjectsView({ initial }: { initial: ProjectsInitial }) {
       onStar: starTask,
       onOpenDetail: (t: Task) => setDetailTask(t),
       projectName: task.project_id ? projectNameById.get(task.project_id) ?? null : null,
-      bulkMode: false as const,
-      selected: false,
-      onToggleSelect: () => {},
+      bulkMode: selection.selecting,
+      selected: selection.selectedIds.has(task.id),
+      onToggleSelect: selection.toggle,
     };
   }
 
@@ -139,7 +150,7 @@ export function ProjectsView({ initial }: { initial: ProjectsInitial }) {
           {selectedProject && (
             <button
               type="button"
-              onClick={() => { setSelectedProject(null); setDetailTask(null); setCreatingTask(false); }}
+              onClick={() => { setSelectedProject(null); setDetailTask(null); setCreatingTask(false); selection.exit(); }}
               className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors shrink-0"
             >
               <ChevronLeft className="w-3.5 h-3.5" />
@@ -220,11 +231,21 @@ export function ProjectsView({ initial }: { initial: ProjectsInitial }) {
 
                   {/* Project cards */}
                   {colProjects.map((project) => (
-                    <button
+                    // A div, because the card holds its own menu button: a button
+                    // inside a button is invalid HTML and breaks hydration.
+                    <div
                       key={project.id}
-                      type="button"
+                      role="button"
+                      tabIndex={0}
                       onClick={() => setSelectedProject(project)}
-                      className="group text-left rounded-xl border border-border bg-card p-3 space-y-1.5 transition-all hover:shadow-card card-hover"
+                      onKeyDown={(e) => {
+                        if (e.target !== e.currentTarget) return;
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          setSelectedProject(project);
+                        }
+                      }}
+                      className="group cursor-pointer text-left rounded-xl border border-border bg-card p-3 space-y-1.5 transition-all hover:shadow-card card-hover"
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="flex items-center gap-2 min-w-0">
@@ -286,7 +307,7 @@ export function ProjectsView({ initial }: { initial: ProjectsInitial }) {
                           {formatDate(project.created_at)}
                         </span>
                       </div>
-                    </button>
+                    </div>
                   ))}
 
                   {/* Add project to this column */}
@@ -319,7 +340,13 @@ export function ProjectsView({ initial }: { initial: ProjectsInitial }) {
 
       {/* Task list for selected project */}
       {selectedProject && (
-        <div className="flex-1 px-3 md:px-5 pb-8 space-y-2 slide-up stagger-3">
+        <div
+          className={cn(
+            "flex-1 px-3 md:px-5 space-y-2 slide-up stagger-3",
+            // Room to scroll the last card clear of the floating toolbar.
+            selection.selecting ? "pb-56 md:pb-36" : "pb-8",
+          )}
+        >
           {tasksLoading ? (
             <div className="flex justify-center py-12">
               <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />
@@ -336,8 +363,16 @@ export function ProjectsView({ initial }: { initial: ProjectsInitial }) {
             </div>
           ) : (
             <>
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs text-muted-foreground" aria-live="polite">
+                  {selection.selecting && selection.selectedIds.size === 0
+                    ? "Tap tasks to select them."
+                    : "Sorted by due date"}
+                </p>
+                <SelectToggle selection={selection} />
+              </div>
               <div className="space-y-2">
-                {tasks.map((task) => (
+                {sortedTasks.map((task) => (
                   <TaskCard key={task.id} {...cardProps(task)} view="list" />
                 ))}
               </div>
@@ -349,8 +384,8 @@ export function ProjectsView({ initial }: { initial: ProjectsInitial }) {
         </div>
       )}
 
-      {/* Mobile FAB */}
-      <button
+      {/* Mobile FAB — hidden while selecting: the toolbar takes its place */}
+      {!selection.selecting && <button
         type="button"
         onClick={() =>
           selectedProject ? setCreatingTask(true) : openAddProject("default")
@@ -359,7 +394,22 @@ export function ProjectsView({ initial }: { initial: ProjectsInitial }) {
         aria-label={selectedProject ? "Add task" : "Add project"}
       >
         <Plus className="w-6 h-6" />
-      </button>
+      </button>}
+
+      {selectedProject && (
+        <TaskToolbar
+          tasks={tasks}
+          selectedIds={selection.selectedIds}
+          projects={projects}
+          onSelectAll={() => selection.selectAll(tasks.map((t) => t.id))}
+          onClear={selection.clear}
+          onExit={selection.exit}
+          onComplete={bulkComplete}
+          onRestore={restoreTasks}
+          onUpdate={bulkUpdate}
+          onDelete={bulkDelete}
+        />
+      )}
 
       {/* Task popup */}
       {(detailTask || creatingTask) && (

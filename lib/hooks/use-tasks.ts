@@ -19,6 +19,7 @@ import {
   type NextTask,
   type RestoreEntry,
 } from '@/lib/tasks/completion'
+import type { TaskChange } from '@/lib/tasks/bulk-edit'
 
 export type { TaskFilter } from '@/lib/data/tasks'
 
@@ -214,11 +215,18 @@ export function useTasks(
     setTasks((prev) => prev.filter((t) => !ids.includes(t.id)))
   }
 
-  async function bulkUpdatePriority(ids: string[], priority: Task['priority']) {
+  /** Saves a bulk edit, one request per distinct set of values. */
+  async function bulkUpdate(changes: readonly TaskChange[]) {
     const supabase = createClient()
-    const { error } = await supabase.from('tasks').update({ priority }).in('id', ids)
-    if (error) throw new Error(error.message)
+    const results = await Promise.all(
+      changes.map(({ ids, patch }) =>
+        supabase.from('tasks').update(patch).in('id', ids).is('deleted_at', null),
+      ),
+    )
+    // Before any error is thrown: part of the edit may have been saved.
     await fetchTasks()
+    const failed = results.find(({ error }) => error)
+    if (failed?.error) throw new Error(failed.error.message)
   }
 
   async function starTask(id: string) {
@@ -273,7 +281,7 @@ export function useTasks(
     duplicateTask,
     bulkComplete,
     bulkDelete,
-    bulkUpdatePriority,
+    bulkUpdate,
     starTask,
     hasMore,
     loadingMore,

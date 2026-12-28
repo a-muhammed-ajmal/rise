@@ -3,6 +3,7 @@ import { renderHook, act } from "@testing-library/react";
 import { useTaskViewOptions } from "../use-task-view-options";
 import {
   VIEW_OPTIONS_STORAGE_KEY,
+  VIEW_OPTIONS_VERSION,
   defaultViewOptions,
 } from "@/lib/tasks/view-options";
 
@@ -27,7 +28,10 @@ describe("useTaskViewOptions", () => {
   it("restores the stored choice after mount", () => {
     window.localStorage.setItem(
       VIEW_OPTIONS_STORAGE_KEY,
-      JSON.stringify({ all: { sort: "priority", group: "project" } }),
+      JSON.stringify({
+        version: VIEW_OPTIONS_VERSION,
+        all: { sort: "priority", group: "project" },
+      }),
     );
     const { result } = renderHook(() => useTaskViewOptions());
     expect(result.current.options.all).toEqual({
@@ -97,13 +101,13 @@ describe("useTaskViewOptions", () => {
     act(() => result.current.reset("completed"));
     // Reset is for sort and group; the layout has its own control and stays.
     expect(result.current.options.completed).toEqual({
-      sort: "completed_at",
+      sort: "due_date",
       group: "none",
       view: "grid",
     });
     expect(result.current.options.all.sort).toBe("priority");
     expect(stored().completed).toEqual({
-      sort: "completed_at",
+      sort: "due_date",
       group: "none",
       view: "grid",
     });

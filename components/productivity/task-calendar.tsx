@@ -33,6 +33,10 @@ interface TaskCalendarProps {
   onOpenDetail: (task: Task) => void
   /** Project id → name, so cards can show their project. Owned by the page. */
   projectNameById?: Map<string, string>
+  /** Selection for bulk actions; kept while moving between days. */
+  bulkMode?: boolean
+  selectedIds?: ReadonlySet<string>
+  onToggleSelect?: (id: string) => void
 }
 
 export function TaskCalendar({
@@ -45,6 +49,9 @@ export function TaskCalendar({
   onStar,
   onOpenDetail,
   projectNameById,
+  bulkMode = false,
+  selectedIds,
+  onToggleSelect,
 }: TaskCalendarProps) {
   const [viewDate, setViewDate] = useState(new Date())
   const [selectedDate, setSelectedDate] = useState<Date | null>(new Date())
@@ -180,6 +187,9 @@ export function TaskCalendar({
                 onStar={onStar}
                 onOpenDetail={onOpenDetail}
                 projectName={task.project_id ? projectNameById?.get(task.project_id) ?? null : null}
+                bulkMode={bulkMode}
+                selected={selectedIds?.has(task.id)}
+                onToggleSelect={onToggleSelect}
               />
             ))
           )}
@@ -204,6 +214,9 @@ export function TaskCalendar({
               onStar={onStar}
               onOpenDetail={onOpenDetail}
               projectName={task.project_id ? projectNameById?.get(task.project_id) ?? null : null}
+              bulkMode={bulkMode}
+              selected={selectedIds?.has(task.id)}
+              onToggleSelect={onToggleSelect}
             />
           ))}
         </div>

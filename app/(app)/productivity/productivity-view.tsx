@@ -4,6 +4,7 @@ import { useState, useMemo, useEffect, useRef, type ReactNode } from "react";
 import { todayISO } from "@/lib/format";
 import { useTasks } from "@/lib/hooks/use-tasks";
 import { useProjects } from "@/lib/hooks/use-projects";
+import { useTaskSelection } from "@/lib/hooks/use-task-selection";
 import { useTaskViewOptions } from "@/lib/hooks/use-task-view-options";
 import {
   countCompletedFocus,
@@ -28,12 +29,12 @@ import {
 import { completeWithUndo } from "@/lib/tasks/complete-with-undo";
 import { TaskCard } from "@/components/productivity/task-card";
 import { TaskPopup } from "@/components/productivity/task-popup";
+import { SelectToggle } from "@/components/productivity/select-toggle";
 import { TaskToolbar } from "@/components/productivity/task-toolbar";
 import { TaskCalendar } from "@/components/productivity/task-calendar";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
-import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   DropdownMenu,
@@ -56,7 +57,6 @@ import {
   LayoutGrid,
   Calendar,
   SlidersHorizontal,
-  CheckSquare,
   RotateCcw,
   X,
 } from "lucide-react";
@@ -99,7 +99,7 @@ const EMPTY_STATES: Record<TaskTab, { title: string; body: string }> = {
   },
   completed: {
     title: "Nothing completed yet",
-    body: "Completed tasks show up here, newest first.",
+    body: "Completed tasks show up here, latest due date first.",
   },
 };
 
@@ -160,9 +160,7 @@ export function ProductivityView({
   // mid-save, and the stale id would re-open it on the next tab switch.
   // TaskPopup resolves live data from its own useTasks instance.
   const [detailTask, setDetailTask] = useState<Task | null>(null);
-  const [bulkMode, setBulkMode] = useState(false);
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-  const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
+  const selection = useTaskSelection();
   const [completedFocusCount, setCompletedFocusCount] = useState(
     initial.completedFocus?.data ?? 0,
   );
@@ -180,7 +178,7 @@ export function ProductivityView({
     duplicateTask,
     bulkComplete,
     bulkDelete,
-    bulkUpdatePriority,
+    bulkUpdate,
     starTask,
     hasMore,
     loadingMore,
@@ -245,8 +243,8 @@ export function ProductivityView({
   if (liveOverdue !== overdueCount) setOverdueCount(liveOverdue);
 
   const processedTasks = useMemo(
-    () => sortTasks(tasks, sortBy),
-    [tasks, sortBy],
+    () => sortTasks(tasks, sortBy, filter),
+    [tasks, sortBy, filter],
   );
 
   // Today's focus section
@@ -299,14 +297,9 @@ export function ProductivityView({
   }
 
   // ── View helpers ───────────────────────────────────────────────────────────
-  function exitBulkMode() {
-    setBulkMode(false);
-    setSelectedIds(new Set());
-  }
-
   function changeTab(next: TaskTab) {
     setFilter(next);
-    exitBulkMode();
+    selection.exit();
   }
 
   async function handleLoadMore() {
@@ -316,12 +309,6 @@ export function ProductivityView({
       console.error("[productivity] load more failed:", error);
       toast.error("Couldn't load more tasks. Please try again.");
     }
-  }
-
-  function changeView(next: TaskViewMode) {
-    setView(filter, next);
-    // Calendar cards cannot be selected, so a selection would be invisible there.
-    if (next === "calendar") exitBulkMode();
   }
 
   // ── Single-task actions ────────────────────────────────────────────────────
@@ -348,57 +335,6 @@ export function ProductivityView({
     }
   }
 
-  // ── Bulk helpers ───────────────────────────────────────────────────────────
-  function toggleBulkMode() {
-    setBulkMode((v) => !v);
-    setSelectedIds(new Set());
-  }
-
-  function toggleSelectTask(id: string) {
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  }
-
-  async function handleBulkComplete() {
-    const done = await completeWithUndo({
-      ids: Array.from(selectedIds),
-      tasks,
-      complete: bulkComplete,
-      restore: restoreTasks,
-      onChange: recountFocus,
-    });
-    if (done) setSelectedIds(new Set());
-  }
-
-  async function handleBulkDelete() {
-    const count = selectedIds.size;
-    try {
-      await bulkDelete(Array.from(selectedIds));
-      setSelectedIds(new Set());
-      toast.success(
-        `${count} task${count !== 1 ? "s" : ""} moved to the recycle bin`,
-      );
-    } catch (error) {
-      console.error("[productivity] bulk delete failed:", error);
-      toast.error("Couldn't delete the selected tasks. Please try again.");
-    }
-  }
-
-  async function handleBulkPriority(p: Task["priority"]) {
-    try {
-      await bulkUpdatePriority(Array.from(selectedIds), p);
-      setSelectedIds(new Set());
-      toast.success("Priority updated");
-    } catch (error) {
-      console.error("[productivity] bulk priority failed:", error);
-      toast.error("Couldn't update the priority. Please try again.");
-    }
-  }
-
   function commonCardProps(task: Task) {
     return {
       task,
@@ -412,9 +348,9 @@ export function ProductivityView({
       projectName: task.project_id
         ? (projectNameById.get(task.project_id) ?? null)
         : null,
-      bulkMode,
-      selected: selectedIds.has(task.id),
-      onToggleSelect: toggleSelectTask,
+      bulkMode: selection.selecting,
+      selected: selection.selectedIds.has(task.id),
+      onToggleSelect: selection.toggle,
     };
   }
 
@@ -449,8 +385,8 @@ export function ProductivityView({
         "module-tone tone-tasks p-3 md:p-5 max-w-2xl space-y-3",
         // Room to scroll the last card clear of the add button, or of the
         // taller bulk toolbar, which both float above the bottom navigation.
-        bulkMode ? "pb-48" : "pb-28",
-        "md:pb-5",
+        selection.selecting ? "pb-56" : "pb-28",
+        selection.selecting ? "md:pb-36" : "md:pb-5",
       )}
     >
       {/* ── Header ─────────────────────────────────────────────────── */}
@@ -517,7 +453,7 @@ export function ProductivityView({
               <button
                 key={mode}
                 type="button"
-                onClick={() => changeView(mode)}
+                onClick={() => setView(filter, mode)}
                 className={cn(
                   "inline-flex items-center justify-center size-11 transition-colors",
                   view === mode
@@ -631,27 +567,8 @@ export function ProductivityView({
             </DropdownMenuContent>
           </DropdownMenu>
 
-          {/* Bulk select toggle — pushed to the right; calendar cards cannot be selected */}
-          {view !== "calendar" && (
-            <button
-              type="button"
-              onClick={toggleBulkMode}
-              className={cn(
-                "ml-auto inline-flex items-center gap-1.5 h-11 px-3 text-xs rounded-md border transition-colors font-medium",
-                bulkMode
-                  ? "border-primary bg-primary text-primary-foreground"
-                  : "border-border bg-background hover:bg-accent text-foreground",
-              )}
-              aria-pressed={bulkMode}
-            >
-              {bulkMode ? (
-                <X className="w-4 h-4" aria-hidden="true" />
-              ) : (
-                <CheckSquare className="w-4 h-4" aria-hidden="true" />
-              )}
-              {bulkMode ? "Cancel" : "Select"}
-            </button>
-          )}
+          {/* Select toggle — pushed to the right */}
+          <SelectToggle selection={selection} className="ml-auto" />
         </div>
       )}
 
@@ -684,7 +601,7 @@ export function ProductivityView({
         </div>
       )}
 
-      {bulkMode && selectedIds.size === 0 && (
+      {selection.selecting && selection.selectedIds.size === 0 && (
         <p className="text-xs text-muted-foreground" aria-live="polite">
           Tap tasks to select them.
         </p>
@@ -758,6 +675,9 @@ export function ProductivityView({
             onStar={starTask}
             onOpenDetail={(t) => setDetailTask(t)}
             projectNameById={projectNameById}
+            bulkMode={selection.selecting}
+            selectedIds={selection.selectedIds}
+            onToggleSelect={selection.toggle}
           />
         </div>
       ) : (
@@ -867,7 +787,7 @@ export function ProductivityView({
       )}
 
       {/* ── Mobile FAB — hidden during bulk mode; clears the nav and its safe area ── */}
-      {!bulkMode && (
+      {!selection.selecting && (
         <button
           type="button"
           onClick={() => setCreatingTask(true)}
@@ -880,25 +800,22 @@ export function ProductivityView({
 
       {/* ── Bulk action floating toolbar ────────────────────────────── */}
       <TaskToolbar
-        selectedCount={selectedIds.size}
-        totalCount={tasks.length}
-        canComplete={filter !== "completed"}
-        onSelectAll={() => setSelectedIds(new Set(tasks.map((t) => t.id)))}
-        onComplete={handleBulkComplete}
-        onDelete={() => setConfirmBulkDelete(true)}
-        onSetPriority={handleBulkPriority}
-        onClearSelection={exitBulkMode}
-      />
-
-      <ConfirmDialog
-        open={confirmBulkDelete}
-        onOpenChange={setConfirmBulkDelete}
-        title={`Delete ${selectedIds.size} task${selectedIds.size !== 1 ? "s" : ""}?`}
-        description="They will move to the recycle bin and can be restored."
-        confirmLabel="Delete"
-        onConfirm={() => {
-          void handleBulkDelete();
-        }}
+        tasks={tasks}
+        selectedIds={selection.selectedIds}
+        projects={projects}
+        // The calendar shows one day at a time: "all" would take unseen tasks.
+        onSelectAll={
+          view === "calendar"
+            ? undefined
+            : () => selection.selectAll(tasks.map((t) => t.id))
+        }
+        onClear={selection.clear}
+        onExit={selection.exit}
+        onComplete={bulkComplete}
+        onRestore={restoreTasks}
+        onUpdate={bulkUpdate}
+        onDelete={bulkDelete}
+        onStatusChange={recountFocus}
       />
 
       {/* ── Task popup ──────────────────────────────────────────────── */}

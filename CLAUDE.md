@@ -12,7 +12,7 @@ RISE is a single-user personal AI operating system that consolidates task manage
 
 - **Zero Regressions:** Ensure all 8 core functional modules render and operate error-free across updates.
 - **Architectural Parity:** Extend or remediate capabilities matching localized component and hook implementation styles.
-- **Testing Standard:** Maintain ≥ 85% Vitest line coverage strictly inside `lib/**` paths (excluding `lib/types/`). Current: 1765 tests, 97.25% lines — target met. The largest remaining gaps are `use-tasks.ts` (69.72%) and `use-is-desktop.ts` (0%).
+- **Testing Standard:** Maintain ≥ 85% Vitest line coverage strictly inside `lib/**` paths (excluding `lib/types/`). Current: 1790 tests, 97.45% lines — target met. The largest remaining gaps are `use-tasks.ts` (74.77%) and `use-is-desktop.ts` (0%).
 - **Authorization Verification:** Enforce explicit confirmation dialog gates for destructive AI assistant operations—never bypass `APPROVAL_TOOLS`.
 
 ## Tech Stack & Core Constraints
@@ -401,7 +401,9 @@ lib/
   hooks/
     use-tasks.ts            Task CRUD with Supabase Realtime subscription; DB sort: starred → due_date → due_time NULLS LAST → created_at.
                             Optional server snapshot — used for the first run of its own view only.
-                            Done tab pages 50 at a time (loadMore / hasMore); restoreTasks() backs Undo
+                            Done tab pages 50 at a time (loadMore / hasMore); restoreTasks() backs Undo;
+                            bulkUpdate() saves the changes built by lib/tasks/bulk-edit.ts
+    use-task-selection.ts   Selection mode for a task list (Tasks page and inside a project): ticked ids, select all, exit
     use-projects.ts         Project CRUD with Supabase Realtime subscription; optional server snapshot
     use-push-subscription.ts Reminder state of this device: permission, on/off, chosen types, test
     use-payment-methods.ts  Wallet balance state and CRUD operations; optional server snapshot
@@ -409,7 +411,8 @@ lib/
     use-categories.ts       Finance category state and CRUD; optional server snapshot; majors first (sortCategories)
     use-theme.tsx           Dark/light mode toggle; persists to localStorage
     use-task-view-options.ts Tasks page sort + group + layout (list / grid / calendar) per tab (Today / All / Done);
-                            persists to localStorage, ignores a stored choice the tab does not offer; Reset keeps the layout
+                            persists to localStorage, ignores a stored choice the tab does not offer; Reset keeps the layout.
+                            Changing a default? Raise VIEW_OPTIONS_VERSION, or old saves keep the old default
   supabase/
     client.ts               Client-side client initializations for browser interactions
     server.ts               Server-side isolated client handlers
@@ -445,7 +448,10 @@ lib/
                             dubaiInstant, toDubaiDateTime, reminderToISO
   sign-out.ts               signOut() — the only sign-out path: stops reminders on every device, then ends every session
   home.ts                   Home helpers: splitTodayTasks() (Overdue / Due today), lastContactLabel(), touchBaseFilter(), goalTargetLabel()
-  tasks/view-options.ts     Tasks page: TAB_VIEW_CONFIG (sorts/groups each tab offers + defaults), sortTasks(),
+  tasks/bulk-edit.ts        What a bulk edit writes: changeDueDate() (reminders move with their task), remindBeforeDue(),
+                            moveToProject(); the toolbar is components/productivity/task-toolbar.tsx
+  tasks/view-options.ts     Tasks page: TAB_VIEW_CONFIG (sorts/groups each tab offers + defaults: due date, no group),
+                            sortTasks() (due date runs latest first on Done),
                             groupTasks() (fixed section order, Dubai dates), countOverdue(), parseViewOptions()
   tasks/completion.ts       completeTasks() / restoreTasks() — the only way to complete, undo or reopen a task;
                             adds and takes back the next occurrence of a repeating one. Shared by app and assistant
