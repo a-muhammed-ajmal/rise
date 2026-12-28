@@ -3,7 +3,8 @@
 # Invoked as a Claude Code PreToolUse hook before every Bash call.
 # Exit 2 = block; exit 0 = allow.
 
-CMD="${CLAUDE_TOOL_INPUT:-}"
+# Claude Code sends the tool call as JSON on stdin.
+CMD=$(jq -r '.tool_input.command // empty')
 
 BLOCKED_PATTERNS=(
   "rm -rf"
@@ -26,10 +27,8 @@ BLOCKED_PATTERNS=(
   "pkill -9"
 )
 
-lower_cmd=$(echo "$CMD" | tr '[:upper:]' '[:lower:]')
-
 for pattern in "${BLOCKED_PATTERNS[@]}"; do
-  if echo "$lower_cmd" | grep -qF "$pattern"; then
+  if printf '%s' "$CMD" | grep -qiF -- "$pattern"; then
     echo "BLOCKED by block-destructive.sh: matched pattern '${pattern}'" >&2
     echo "If this is intentional, run the command manually in your terminal." >&2
     exit 2
