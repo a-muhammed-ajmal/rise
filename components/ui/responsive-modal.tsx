@@ -63,7 +63,7 @@ export function ResponsiveModal({
         )}
       >
         <div
-          className="mx-auto mt-2 mb-1 h-1.5 w-10 shrink-0 rounded-full bg-muted-foreground/25"
+          className="mx-auto mt-2 mb-1 h-1.5 w-10 shrink-0 rounded-full bg-muted-foreground/30"
           aria-hidden="true"
         />
         {children}

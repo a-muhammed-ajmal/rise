@@ -1,15 +1,18 @@
+import {  } from "lucide-react"
+import type { CSSProperties } from "react"
 import Link from "next/link"
 import type { LucideIcon } from "lucide-react"
 
 import { Card, CardContent } from "@/components/ui/card"
+import { IconTile } from "@/components/ui/icon-tile"
 import { Progress } from "@/components/ui/progress"
 import { cn } from "@/lib/utils"
 
 type StatAccent = "tasks" | "wellness" | "goals" | "finance" | "danger"
 
 // Tailwind can't compile dynamic class names — tones must be static strings.
-// The tone class drives the tile's accent rule, wash, border, shadow, icon
-// chip, value colour and progress bar (app/globals.css, "Home accents").
+// The tone class drives the tile's corner glow, border, shadow, value
+// colour and progress bar (app/globals.css, "Home accents").
 const TONE: Record<StatAccent, string> = {
   tasks: "tone-tasks",
   wellness: "tone-wellness",
@@ -25,7 +28,7 @@ type StatCardProps = {
   value: string
   /** Small unit shown before the value, e.g. "AED" */
   prefix?: string
-  /** "amount" sizes the value down on phones so an exact AED figure fits a third-width tile */
+  /** "amount" keeps an exact AED figure on one line: it shrinks to the tile's width */
   valueSize?: "metric" | "amount"
   icon: LucideIcon
   accent: StatAccent
@@ -41,7 +44,7 @@ export function StatCard({
   href,
   label,
   value,
-  icon: Icon,
+  icon,
   accent,
   prefix,
   valueSize = "metric",
@@ -50,6 +53,14 @@ export function StatCard({
   progress,
   className,
 }: StatCardProps) {
+  const isAmount = valueSize === "amount"
+  // How many characters a line has to hold (.home-stat__fit in globals.css):
+  // the figure alone on a phone, with its unit from the md breakpoint.
+  const fit: CSSProperties & Record<"--chars" | "--chars-wide", number> = {
+    "--chars": value.length,
+    "--chars-wide": value.length + (prefix ? prefix.length + 1 : 0),
+  }
+
   return (
     <Link href={href} className={cn("block h-full min-w-0", className)}>
       <Card
@@ -61,29 +72,29 @@ export function StatCard({
       >
         <CardContent className="px-3 md:px-4 space-y-2">
           <div className="flex items-center justify-between gap-1">
-            <p className="text-label font-medium text-muted-foreground">
+            <p className="text-label font-medium whitespace-nowrap text-muted-foreground">
               {label}
             </p>
-            <span
-              className="home-chip flex size-6 shrink-0 items-center justify-center rounded-md"
-              aria-hidden="true"
-            >
-              <Icon className="size-3.5" aria-hidden="true" />
-            </span>
+            <IconTile icon={icon} tone={accent} className="-mr-1 -mt-0.5 md:m-0" />
           </div>
-          <p
-            className={cn(
-              valueSize === "amount" ? "text-base" : "text-h1",
-              "home-stat__value md:text-metric font-semibold tabular-nums break-words",
-            )}
+          <div
+            className={cn(isAmount && "home-stat__fit")}
+            style={isAmount ? fit : undefined}
           >
-            {prefix && (
-              <span className="text-label font-medium text-muted-foreground">
-                {prefix}{" "}
-              </span>
-            )}
-            {value}
-          </p>
+            <p
+              className={cn(
+                isAmount ? "text-base" : "text-h1",
+                "home-stat__value md:text-metric font-semibold tabular-nums break-words",
+              )}
+            >
+              {prefix && (
+                <span className="home-stat__unit text-label font-medium text-muted-foreground">
+                  {prefix}{" "}
+                </span>
+              )}
+              {value}
+            </p>
+          </div>
           {typeof progress === "number" ? (
             <Progress
               value={progress}

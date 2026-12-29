@@ -21,8 +21,11 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
-  DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { IconTile } from "@/components/ui/icon-tile";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Fab } from "@/components/ui/fab";
+import { RowMenuTrigger } from "@/components/ui/row-menu-trigger";
 import {
   FolderOpen,
   FolderPlus,
@@ -30,7 +33,6 @@ import {
   Loader2,
   Pencil,
   Trash2,
-  MoreVertical,
   Inbox,
   ChevronLeft,
 } from "lucide-react";
@@ -157,17 +159,24 @@ export function ProjectsView({ initial }: { initial: ProjectsInitial }) {
               Projects
             </button>
           )}
-          <h1 className="text-h1 font-heading tracking-tight flex items-center gap-2 truncate">
-            <div
-              className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0"
-              style={{ backgroundColor: selectedProjectMeta?.bg ?? "rgba(107,114,128,0.12)" }}
-            >
-              <FolderOpen
-                className="w-4 h-4"
-                style={{ color: selectedProjectMeta?.color ?? "#6B7280" }}
-              />
-            </div>
-            {selectedProject ? selectedProject.name : "Projects"}
+          <h1 className="text-h1 font-heading tracking-tight flex items-center gap-2.5 min-w-0">
+            {selectedProjectMeta ? (
+              <span
+                className="inline-flex size-9 shrink-0 items-center justify-center rounded-[11px]"
+                style={{
+                  backgroundColor: selectedProjectMeta.bg,
+                  color: selectedProjectMeta.color,
+                }}
+                aria-hidden="true"
+              >
+                <FolderOpen className="size-[18px]" />
+              </span>
+            ) : (
+              <IconTile icon={FolderOpen} tone="tasks" size="md" />
+            )}
+            <span className="truncate">
+              {selectedProject ? selectedProject.name : "Projects"}
+            </span>
           </h1>
         </div>
         <Button
@@ -190,26 +199,28 @@ export function ProjectsView({ initial }: { initial: ProjectsInitial }) {
               <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />
             </div>
           ) : kanbanColumns.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-20 gap-4">
-              <div className="w-16 h-16 rounded-2xl bg-accent flex items-center justify-center">
-                <FolderOpen className="w-8 h-8 text-muted-foreground" />
-              </div>
-              <p className="text-muted-foreground text-sm">No projects yet.</p>
-              <Button variant="outline" size="sm" onClick={() => openAddProject("default")}>
-                <FolderPlus className="w-4 h-4 mr-1.5" />
-                Create your first project
-              </Button>
-            </div>
+            <EmptyState
+              icon={FolderOpen}
+              tone="tasks"
+              actions={
+                <Button variant="outline" size="sm" onClick={() => openAddProject("default")}>
+                  <FolderPlus className="w-4 h-4 mr-1.5" />
+                  Create your first project
+                </Button>
+              }
+            >
+              No projects yet.
+            </EmptyState>
           ) : (
-            <div className="flex gap-3 min-w-min pb-2 pt-1">
+            <div className="flex gap-3 min-w-min pb-6 pt-1">
               {kanbanColumns.map(({ meta, projects: colProjects }) => (
-                <div key={meta.value} className="flex flex-col gap-2 w-[272px] shrink-0">
+                <div key={meta.value} className="flex flex-col gap-2 w-[272px] shrink-0 stagger-list">
                   {/* Column header */}
                   <div
                     className="flex items-center justify-between px-3 py-2 rounded-xl border"
                     style={{
                       backgroundColor: meta.bg,
-                      borderColor: `${meta.color}33`,
+                      borderColor: `color-mix(in srgb, ${meta.color} 24%, transparent)`,
                     }}
                   >
                     <div className="flex items-center gap-2">
@@ -223,7 +234,7 @@ export function ProjectsView({ initial }: { initial: ProjectsInitial }) {
                     </div>
                     <span
                       className="text-[11px] font-semibold px-1.5 py-0.5 rounded-full"
-                      style={{ backgroundColor: `${meta.color}22`, color: meta.color }}
+                      style={{ backgroundColor: `color-mix(in srgb, ${meta.color} 14%, transparent)`, color: meta.color }}
                     >
                       {colProjects.length}
                     </span>
@@ -245,7 +256,7 @@ export function ProjectsView({ initial }: { initial: ProjectsInitial }) {
                           setSelectedProject(project);
                         }
                       }}
-                      className="group cursor-pointer text-left rounded-xl border border-border bg-card p-3 space-y-1.5 transition-all hover:shadow-card card-hover"
+                      className="cursor-pointer text-left rounded-xl border border-border bg-card p-3.5 space-y-1.5 shadow-card card-hover outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="flex items-center gap-2 min-w-0">
@@ -258,12 +269,11 @@ export function ProjectsView({ initial }: { initial: ProjectsInitial }) {
                           <p className="font-medium text-sm truncate">{project.name}</p>
                         </div>
                         <DropdownMenu>
-                          <DropdownMenuTrigger
-                            className="opacity-0 group-hover:opacity-100 h-6 w-6 inline-flex items-center justify-center rounded-md hover:bg-accent shrink-0 transition-opacity"
+                          <RowMenuTrigger
+                            label={`Options for ${project.name}`}
+                            className="-my-1 -mr-1"
                             onClick={(e) => e.stopPropagation()}
-                          >
-                            <MoreVertical className="w-3.5 h-3.5" aria-hidden="true" />
-                          </DropdownMenuTrigger>
+                          />
                           <DropdownMenuContent align="end">
                             <DropdownMenuItem
                               onClick={(e) => {
@@ -272,17 +282,17 @@ export function ProjectsView({ initial }: { initial: ProjectsInitial }) {
                                 setProjectFormOpen(true);
                               }}
                             >
-                              <Pencil className="w-4 h-4 mr-2" /> Edit
+                              <Pencil aria-hidden="true" /> Edit
                             </DropdownMenuItem>
                             <DropdownMenuSeparator />
                             <DropdownMenuItem
-                              className="text-destructive focus:text-destructive"
+                              variant="destructive"
                               onClick={(e) => {
                                 e.stopPropagation();
                                 setDeleteProjectId(project.id);
                               }}
                             >
-                              <Trash2 className="w-4 h-4 mr-2" /> Delete
+                              <Trash2 aria-hidden="true" /> Delete
                             </DropdownMenuItem>
                           </DropdownMenuContent>
                         </DropdownMenu>
@@ -352,15 +362,18 @@ export function ProjectsView({ initial }: { initial: ProjectsInitial }) {
               <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />
             </div>
           ) : tasks.length === 0 ? (
-            <div className="text-center py-16 space-y-2">
-              <div className="w-16 h-16 rounded-2xl bg-accent flex items-center justify-center mx-auto mb-3">
-                <Inbox className="w-8 h-8 text-muted-foreground" />
-              </div>
-              <p className="text-muted-foreground text-sm">No tasks in this project yet.</p>
-              <Button variant="ghost" size="sm" onClick={() => setCreatingTask(true)}>
-                + Add a task
-              </Button>
-            </div>
+            <EmptyState
+              icon={Inbox}
+              tone="tasks"
+              actions={
+                <Button variant="outline" size="sm" onClick={() => setCreatingTask(true)}>
+                  <Plus className="w-4 h-4" aria-hidden="true" />
+                  Add a task
+                </Button>
+              }
+            >
+              No tasks in this project yet.
+            </EmptyState>
           ) : (
             <>
               <div className="flex items-center justify-between gap-2">
@@ -385,16 +398,12 @@ export function ProjectsView({ initial }: { initial: ProjectsInitial }) {
       )}
 
       {/* Mobile FAB — hidden while selecting: the toolbar takes its place */}
-      {!selection.selecting && <button
-        type="button"
+      {!selection.selecting && <Fab
+        label={selectedProject ? "Add task" : "Add project"}
         onClick={() =>
           selectedProject ? setCreatingTask(true) : openAddProject("default")
         }
-        className="fixed bottom-20 right-4 md:hidden w-14 h-14 rounded-full bg-brand-action text-white shadow-brand transition-all hover:bg-brand-hover active:scale-95 flex items-center justify-center z-40"
-        aria-label={selectedProject ? "Add task" : "Add project"}
-      >
-        <Plus className="w-6 h-6" />
-      </button>}
+      />}
 
       {selectedProject && (
         <TaskToolbar

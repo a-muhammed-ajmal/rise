@@ -4,7 +4,7 @@ import "./globals.css";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { RegisterSW } from "@/components/pwa/register-sw";
 import { ThemeProvider } from "@/lib/hooks/use-theme";
-import { Toaster } from "sonner";
+import { Toaster } from "@/components/ui/toaster";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -61,7 +61,7 @@ export default function RootLayout({
         <ThemeProvider>
           <RegisterSW />
           <TooltipProvider>{children}</TooltipProvider>
-          <Toaster richColors position="top-right" />
+          <Toaster />
         </ThemeProvider>
       </body>
     </html>

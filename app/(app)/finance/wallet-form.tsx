@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { X } from "lucide-react";
+import { X, Wallet } from "lucide-react";
 
 const COLOR_SWATCHES = [
   "#0C2443",
@@ -74,7 +74,7 @@ export function WalletForm({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="md:max-w-md">
-        <DialogHeader>
+        <DialogHeader icon={Wallet} tone="finance">
           <DialogTitle>{isEdit ? "Edit Wallet" : "Add Wallet"}</DialogTitle>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">

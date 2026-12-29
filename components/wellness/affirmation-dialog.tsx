@@ -1,5 +1,7 @@
 "use client";
 
+import { HeartPulse } from "lucide-react";
+
 import {
   Dialog,
   DialogContent,
@@ -19,14 +21,8 @@ export function AffirmationDialog({ habit, onClose }: Props) {
   return (
     <Dialog open={!!habit} onOpenChange={(v) => { if (!v) onClose(); }}>
       <DialogContent className="md:max-w-md">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <div
-              className="w-3 h-3 rounded-full shrink-0"
-              style={{ backgroundColor: habit?.color ?? "var(--brand)" }}
-            />
-            {habit?.name}
-          </DialogTitle>
+        <DialogHeader icon={HeartPulse} tone="wellness">
+          <DialogTitle>{habit?.name}</DialogTitle>
         </DialogHeader>
         <div className="max-h-[60vh] overflow-y-auto space-y-2 pr-1">
           {lines.map((line, i) => (

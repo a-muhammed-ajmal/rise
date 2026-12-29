@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ChevronRight, Wallet } from "lucide-react";
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { IconTile } from "@/components/ui/icon-tile";
 import type { AttentionItem } from "@/lib/finance/attention";
 import { cn } from "@/lib/utils";
 
@@ -26,21 +27,13 @@ export function MoneyAttentionCard({
   return (
     <Card className="home-card tone-finance slide-up stagger-3" aria-label="Needs attention">
       <CardHeader className="flex flex-row items-center justify-between gap-3">
-        <CardTitle className="flex items-center gap-2 text-base font-semibold">
-          <div
-            className="flex h-6 w-6 items-center justify-center rounded-md bg-mod-finance-tint"
-            aria-hidden="true"
-          >
-            <Wallet
-              className="h-3.5 w-3.5 text-mod-finance"
-              aria-hidden="true"
-            />
-          </div>
+        <CardTitle className="flex items-center gap-2.5 text-base font-semibold">
+          <IconTile icon={Wallet} tone="finance" />
           Needs attention
         </CardTitle>
         <Link
           href="/finance"
-          className="inline-flex min-h-11 items-center text-label text-brand-text hover:underline active:opacity-80"
+          className="-my-2 inline-flex min-h-11 items-center text-label font-medium text-brand-text hover:underline active:opacity-80"
         >
           Finance
         </Link>

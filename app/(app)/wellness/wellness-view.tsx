@@ -23,7 +23,6 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
-  DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
   Select,
@@ -36,6 +35,11 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { ColorSwatches } from "@/components/ui/color-swatches";
+import { IconTile } from "@/components/ui/icon-tile";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Fab } from "@/components/ui/fab";
+import { RowMenuTrigger } from "@/components/ui/row-menu-trigger";
 import { AffirmationDialog } from "@/components/wellness/affirmation-dialog";
 import {
   Plus,
@@ -43,7 +47,6 @@ import {
   Timer,
   Loader2,
   Heart,
-  MoreVertical,
   Pencil,
   Trash2,
   Archive,
@@ -51,6 +54,7 @@ import {
   X,
   Undo2,
   Clock,
+  HeartPulse,
 } from "lucide-react";
 import { habitStreak } from "@/lib/wellness/streak";
 import { toast } from "sonner";
@@ -73,6 +77,14 @@ const COLOR_SWATCHES = [
 ];
 
 type RepeatMode = "daily" | "weekdays" | "weekends" | "specific";
+
+const REPEAT_MODES: readonly RepeatMode[] = ["daily", "weekdays", "weekends", "specific"];
+const REPEAT_LABELS: Record<RepeatMode, string> = {
+  daily: "Every day",
+  weekdays: "Weekdays (Mon–Fri)",
+  weekends: "Weekends (Sat–Sun)",
+  specific: "Specific days",
+};
 
 function isRepeatMode(value: unknown): value is RepeatMode {
   return (
@@ -250,10 +262,8 @@ export function WellnessView({ initial }: { initial: ServerSnapshot<WellnessData
   return (
     <div className="module-tone tone-wellness p-3 md:p-5 max-w-2xl space-y-3">
       <div className="flex items-center justify-between slide-up stagger-1">
-        <h1 className="text-h1 font-heading tracking-tight flex items-center gap-2">
-          <div className="w-7 h-7 rounded-lg bg-mod-wellness-tint flex items-center justify-center">
-            <Heart className="w-4 h-4 text-mod-wellness" />
-          </div>
+        <h1 className="text-h1 font-heading tracking-tight flex items-center gap-2.5">
+          <IconTile icon={Heart} tone="wellness" size="md" />
           Wellness
         </h1>
         <div className="flex gap-2">
@@ -271,8 +281,8 @@ export function WellnessView({ initial }: { initial: ServerSnapshot<WellnessData
       </div>
 
       {todayHabits.length > 0 && (
-        <Card className="slide-up stagger-2">
-          <CardContent className="p-3 space-y-2">
+        <Card className="slide-up stagger-2 py-0">
+          <CardContent className="p-4 space-y-2.5">
             <div className="flex justify-between text-sm">
               <span className="font-medium">Today&apos;s habits</span>
               <span className="text-muted-foreground">{completedToday}/{todayHabits.length}</span>
@@ -285,14 +295,9 @@ export function WellnessView({ initial }: { initial: ServerSnapshot<WellnessData
         </Card>
       )}
 
-      <div className="space-y-2 slide-up stagger-3">
+      <div className="space-y-2 stagger-list">
         {habits.length === 0 ? (
-          <div className="text-center py-12 space-y-2">
-            <div className="w-16 h-16 rounded-2xl bg-mod-wellness-tint flex items-center justify-center mx-auto mb-3">
-              <Heart className="w-8 h-8 text-mod-wellness" />
-            </div>
-            <p className="text-muted-foreground text-sm">No habits yet. Add one to get started.</p>
-          </div>
+          <EmptyState icon={Heart} tone="wellness">No habits yet. Add one to get started.</EmptyState>
         ) : (
           habits.map((habit) => {
             const isDueToday = habit.target_days.includes(todayDow);
@@ -316,8 +321,8 @@ export function WellnessView({ initial }: { initial: ServerSnapshot<WellnessData
                   : "border-l-[3px] border-l-mod-wellness";
 
             return (
-              <Card key={habit.id} className={`card-hover ${cardBorderClass} ${cardLeftBorder}`}>
-                <CardContent className="p-3 flex items-center gap-3">
+              <Card key={habit.id} className={`card-hover py-0 ${cardBorderClass} ${cardLeftBorder}`}>
+                <CardContent className="py-3 pl-3.5 pr-2 flex items-center gap-3">
                   <div
                     className={`flex-1 min-w-0 ${habit.description ? "cursor-pointer" : ""}`}
                     onClick={() => { if (habit.description) setViewHabit(habit); }}
@@ -358,29 +363,29 @@ export function WellnessView({ initial }: { initial: ServerSnapshot<WellnessData
                         <button
                           type="button"
                           onClick={() => markDone(habit.id)}
-                          className="w-7 h-7 rounded-full border-2 border-[var(--color-success)] text-[var(--color-success)] flex items-center justify-center transition-colors hover:bg-[var(--color-success-tint)] active:scale-95"
+                          className="habit-mark habit-mark--done hit-area size-9 rounded-full flex items-center justify-center"
                           aria-label="Mark done"
                         >
-                          <Check className="w-3.5 h-3.5" />
+                          <Check className="w-4 h-4" />
                         </button>
                         <button
                           type="button"
                           onClick={() => markNotDone(habit.id)}
-                          className="w-7 h-7 rounded-full border-2 border-[var(--color-danger)] text-[var(--color-danger)] flex items-center justify-center transition-colors hover:bg-[var(--color-danger-tint)] active:scale-95"
+                          className="habit-mark habit-mark--skip hit-area size-9 rounded-full flex items-center justify-center"
                           aria-label="Mark not done"
                         >
-                          <X className="w-3.5 h-3.5" />
+                          <X className="w-4 h-4" />
                         </button>
                       </>
                     ) : markState === "done" ? (
                       <>
-                        <div className="w-7 h-7 rounded-full bg-[var(--color-success)] flex items-center justify-center">
-                          <Check className="w-3.5 h-3.5 text-white" />
+                        <div className="habit-mark habit-mark--done habit-mark--set mark-pop size-9 rounded-full flex items-center justify-center">
+                          <Check className="w-4 h-4" aria-hidden="true" />
                         </div>
                         <button
                           type="button"
                           onClick={() => undoMark(habit.id)}
-                          className="text-muted-foreground hover:text-foreground transition-colors"
+                          className="hit-area inline-flex size-8 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-accent-foreground transition-colors"
                           aria-label="Undo"
                         >
                           <Undo2 className="w-3.5 h-3.5" />
@@ -388,13 +393,13 @@ export function WellnessView({ initial }: { initial: ServerSnapshot<WellnessData
                       </>
                     ) : markState === "notDone" ? (
                       <>
-                        <div className="w-7 h-7 rounded-full bg-[var(--color-danger)] flex items-center justify-center">
-                          <X className="w-3.5 h-3.5 text-white" />
+                        <div className="habit-mark habit-mark--skip habit-mark--set mark-pop size-9 rounded-full flex items-center justify-center">
+                          <X className="w-4 h-4" aria-hidden="true" />
                         </div>
                         <button
                           type="button"
                           onClick={() => undoMark(habit.id)}
-                          className="text-muted-foreground hover:text-foreground transition-colors"
+                          className="hit-area inline-flex size-8 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-accent-foreground transition-colors"
                           aria-label="Undo"
                         >
                           <Undo2 className="w-3.5 h-3.5" />
@@ -403,22 +408,20 @@ export function WellnessView({ initial }: { initial: ServerSnapshot<WellnessData
                     ) : null}
 
                     <DropdownMenu>
-                      <DropdownMenuTrigger className="h-7 w-7 inline-flex items-center justify-center rounded-md hover:bg-accent">
-                        <MoreVertical className="w-4 h-4" />
-                      </DropdownMenuTrigger>
+                      <RowMenuTrigger label={`Options for ${habit.name}`} />
                       <DropdownMenuContent align="end">
                         <DropdownMenuItem onClick={() => { setEditHabit(habit); setHabitDialogOpen(true); }}>
-                          <Pencil className="w-4 h-4 mr-2" /> Edit
+                          <Pencil aria-hidden="true" /> Edit
                         </DropdownMenuItem>
                         <DropdownMenuItem onClick={() => handleArchiveHabit(habit.id)}>
-                          <Archive className="w-4 h-4 mr-2" /> Archive
+                          <Archive aria-hidden="true" /> Archive
                         </DropdownMenuItem>
                         <DropdownMenuSeparator />
                         <DropdownMenuItem
-                          className="text-destructive focus:text-destructive"
+                          variant="destructive"
                           onClick={() => setDeleteHabitId(habit.id)}
                         >
-                          <Trash2 className="w-4 h-4 mr-2" /> Delete
+                          <Trash2 aria-hidden="true" /> Delete
                         </DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>
@@ -430,14 +433,7 @@ export function WellnessView({ initial }: { initial: ServerSnapshot<WellnessData
         )}
       </div>
 
-      <button
-        type="button"
-        onClick={() => { setEditHabit(null); setHabitDialogOpen(true); }}
-        className="fixed bottom-20 right-4 md:hidden w-14 h-14 rounded-full bg-brand-action text-white shadow-brand transition-all hover:bg-brand-hover active:scale-95 flex items-center justify-center z-40"
-        aria-label="Add habit"
-      >
-        <Plus className="w-6 h-6" />
-      </button>
+      <Fab label="Add habit" onClick={() => { setEditHabit(null); setHabitDialogOpen(true); }} />
 
       <HabitDialog
         open={habitDialogOpen}
@@ -576,7 +572,7 @@ function HabitDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="md:max-w-md">
-        <DialogHeader>
+        <DialogHeader icon={HeartPulse} tone="wellness">
           <DialogTitle>{habit ? "Edit Habit" : "New Habit"}</DialogTitle>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -617,13 +613,12 @@ function HabitDialog({
               }}
             >
               <SelectTrigger>
-                <SelectValue />
+                <SelectValue>{REPEAT_LABELS[repeatMode]}</SelectValue>
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="daily">Every day</SelectItem>
-                <SelectItem value="weekdays">Weekdays (Mon–Fri)</SelectItem>
-                <SelectItem value="weekends">Weekends (Sat–Sun)</SelectItem>
-                <SelectItem value="specific">Specific days</SelectItem>
+                {REPEAT_MODES.map((mode) => (
+                  <SelectItem key={mode} value={mode}>{REPEAT_LABELS[mode]}</SelectItem>
+                ))}
               </SelectContent>
             </Select>
 
@@ -636,10 +631,11 @@ function HabitDialog({
                       key={`${dow}-${i}`}
                       type="button"
                       onClick={() => toggleDay(dow)}
-                      className={`flex-1 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+                      aria-pressed={targetDays.includes(dow)}
+                      className={`flex-1 min-h-10 rounded-md text-xs font-semibold transition-colors ${
                         targetDays.includes(dow)
                           ? "bg-brand-action text-white"
-                          : "bg-accent text-accent-foreground"
+                          : "bg-muted text-muted-foreground hover:bg-accent"
                       }`}
                     >
                       {label}
@@ -668,20 +664,7 @@ function HabitDialog({
           {/* 5. Color */}
           <div className="space-y-2">
             <Label>Color</Label>
-            <div className="flex gap-2 flex-wrap">
-              {COLOR_SWATCHES.map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  onClick={() => setColor(c)}
-                  className={`w-7 h-7 rounded-full transition-transform active:scale-95 ${
-                    color === c ? "ring-2 ring-offset-2 ring-white/60 scale-110" : "hover:scale-105"
-                  }`}
-                  style={{ backgroundColor: c }}
-                  aria-label={`Color ${c}`}
-                />
-              ))}
-            </div>
+            <ColorSwatches colors={COLOR_SWATCHES} value={color} onChange={setColor} />
           </div>
 
           <DialogFooter>
@@ -780,16 +763,16 @@ function FocusTimerDialog({
         onOpenChange(v);
       }}
     >
-      <DialogContent className="md:max-w-xs text-center">
-        <DialogHeader>
+      <DialogContent className="md:max-w-xs">
+        <DialogHeader icon={Timer} tone="wellness">
           <DialogTitle>Focus Timer</DialogTitle>
         </DialogHeader>
         <div className="space-y-6 py-4">
           <div className="relative w-40 h-40 mx-auto">
             <svg viewBox="0 0 100 100" className="w-full h-full -rotate-90">
-              <circle cx="50" cy="50" r="45" fill="none" stroke="currentColor" strokeWidth="8" className="text-muted/30" />
+              <circle cx="50" cy="50" r="45" fill="none" stroke="currentColor" strokeWidth="7" className="text-mod-wellness-tint" />
               <circle
-                cx="50" cy="50" r="45" fill="none" stroke="currentColor" strokeWidth="8"
+                cx="50" cy="50" r="45" fill="none" stroke="currentColor" strokeWidth="7"
                 className="text-mod-wellness"
                 strokeDasharray={`${2 * Math.PI * 45}`}
                 strokeDashoffset={`${2 * Math.PI * 45 * (1 - pct / 100)}`}
@@ -808,7 +791,8 @@ function FocusTimerDialog({
                   key={m}
                   type="button"
                   onClick={() => { setMinutes(m); setSecondsLeft(m * 60); }}
-                  className={`px-3 py-1 rounded text-sm font-medium transition-colors ${minutes === m ? "bg-brand-action text-white" : "bg-accent"}`}
+                  aria-pressed={minutes === m}
+                  className={`min-h-10 px-3.5 rounded-full text-sm font-medium transition-colors ${minutes === m ? "bg-brand-action text-white" : "bg-muted text-muted-foreground hover:bg-accent hover:text-accent-foreground"}`}
                 >
                   {m}m
                 </button>

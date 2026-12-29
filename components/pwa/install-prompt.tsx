@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { IconTile } from "@/components/ui/icon-tile";
 import { Download, X } from "lucide-react";
 
 interface BeforeInstallPromptEvent extends Event {
@@ -54,9 +55,9 @@ export function InstallPrompt() {
   return (
     <div
       role="banner"
-      className="fixed bottom-20 md:bottom-4 left-4 right-4 md:left-auto md:right-4 md:w-80 z-50 bg-card border-[1.5px] border-primary/20 rounded-xl p-4 flex items-center gap-3 shadow-popup"
+      className="picker-in fixed bottom-[calc(72px+env(safe-area-inset-bottom))] md:bottom-4 left-4 right-4 md:left-auto md:right-4 md:w-96 z-50 bg-popover border border-border rounded-2xl py-3 pl-3.5 pr-1.5 flex items-center gap-3 shadow-popup"
     >
-      <Download className="shrink-0 h-5 w-5 text-primary" />
+      <IconTile icon={Download} tone="brand" size="md" />
       <p className="flex-1 text-sm text-foreground">
         Install RISE on your device for the best experience.
       </p>
@@ -66,7 +67,7 @@ export function InstallPrompt() {
       <button
         onClick={handleDismiss}
         aria-label="Dismiss install prompt"
-        className="shrink-0 text-muted-foreground hover:text-foreground transition-colors tap-target"
+        className="shrink-0 text-muted-foreground rounded-full hover:bg-accent hover:text-foreground transition-colors tap-target"
       >
         <X className="h-4 w-4" />
       </button>

@@ -3,6 +3,7 @@
 import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, HandCoins, type LucideIcon } from "lucide-react";
 import type { Category, Debt, PaymentMethod } from "@/lib/types/database";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import type { Tone } from "@/components/ui/icon-tile";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { TransactionFields } from "./transaction-form";
 import { TransferFields } from "./transfer-form";
@@ -19,6 +20,8 @@ export const ENTRY_KINDS: readonly {
   Icon: LucideIcon;
   /** Static classes so Tailwind keeps them: the active tab's colour. */
   activeClass: string;
+  /** Colours the dialog header. */
+  tone: Tone;
 }[] = [
   {
     value: "expense",
@@ -27,6 +30,7 @@ export const ENTRY_KINDS: readonly {
     hint: "Money you spent.",
     Icon: ArrowUpRight,
     activeClass: "data-active:text-[var(--color-danger)]",
+    tone: "danger",
   },
   {
     value: "income",
@@ -35,6 +39,7 @@ export const ENTRY_KINDS: readonly {
     hint: "Money you received.",
     Icon: ArrowDownLeft,
     activeClass: "data-active:text-[var(--color-success)]",
+    tone: "success",
   },
   {
     value: "transfer",
@@ -43,6 +48,7 @@ export const ENTRY_KINDS: readonly {
     hint: "Move money between your wallets.",
     Icon: ArrowLeftRight,
     activeClass: "data-active:text-brand-text",
+    tone: "brand",
   },
   {
     value: "debt",
@@ -51,6 +57,7 @@ export const ENTRY_KINDS: readonly {
     hint: "Money lent, borrowed or paid back.",
     Icon: HandCoins,
     activeClass: "data-active:text-[var(--color-warning)]",
+    tone: "knowledge",
   },
 ];
 
@@ -99,7 +106,7 @@ export function AddEntryDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto md:max-w-md">
-        <DialogHeader className="gap-1 pr-8">
+        <DialogHeader icon={current.Icon} tone={current.tone}>
           <DialogTitle>{current.title}</DialogTitle>
           <DialogDescription className="text-xs">{current.hint}</DialogDescription>
         </DialogHeader>

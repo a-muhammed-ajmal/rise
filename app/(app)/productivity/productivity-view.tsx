@@ -47,6 +47,9 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { IconTile } from "@/components/ui/icon-tile";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Fab } from "@/components/ui/fab";
 import {
   Plus,
   Inbox,
@@ -59,6 +62,7 @@ import {
   SlidersHorizontal,
   RotateCcw,
   X,
+  CheckSquare,
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -391,10 +395,8 @@ export function ProductivityView({
     >
       {/* ── Header ─────────────────────────────────────────────────── */}
       <div className="flex items-center justify-between slide-up stagger-1">
-        <h1 className="text-h1 font-heading tracking-tight flex items-center gap-2">
-          <div className="w-7 h-7 rounded-lg bg-mod-tasks-tint flex items-center justify-center">
-            <Inbox className="w-4 h-4 text-mod-tasks" />
-          </div>
+        <h1 className="text-h1 font-heading tracking-tight flex items-center gap-2.5">
+          <IconTile icon={CheckSquare} tone="tasks" size="md" />
           Tasks
         </h1>
         <Button
@@ -617,22 +619,13 @@ export function ProductivityView({
           <span className="sr-only">Loading tasks</span>
         </div>
       ) : tasks.length === 0 ? (
-        <div className="text-center py-16 space-y-2 slide-up">
-          <div className="w-16 h-16 rounded-2xl bg-mod-tasks-tint flex items-center justify-center mx-auto mb-3">
-            {filter === "completed" ? (
-              <CheckCircle2
-                className="w-8 h-8 text-mod-tasks"
-                aria-hidden="true"
-              />
-            ) : (
-              <Inbox className="w-8 h-8 text-mod-tasks" aria-hidden="true" />
-            )}
-          </div>
-          <p className="text-sm font-semibold text-foreground">
-            {emptyState.title}
-          </p>
-          <p className="text-muted-foreground text-sm">{emptyState.body}</p>
-          <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
+        <EmptyState
+          icon={filter === "completed" ? CheckCircle2 : Inbox}
+          tone="tasks"
+          title={emptyState.title}
+          className="slide-up"
+          actions={
+            <>
             {filter !== "completed" && (
               <Button
                 variant="outline"
@@ -661,8 +654,11 @@ export function ProductivityView({
                 Go to Today
               </Button>
             )}
-          </div>
-        </div>
+            </>
+          }
+        >
+          {emptyState.body}
+        </EmptyState>
       ) : view === "calendar" ? (
         <div className="slide-up stagger-3">
           <TaskCalendar
@@ -788,14 +784,7 @@ export function ProductivityView({
 
       {/* ── Mobile FAB — hidden during bulk mode; clears the nav and its safe area ── */}
       {!selection.selecting && (
-        <button
-          type="button"
-          onClick={() => setCreatingTask(true)}
-          className="fixed bottom-[calc(80px+env(safe-area-inset-bottom))] right-4 md:hidden w-14 h-14 rounded-full bg-brand-action text-white shadow-brand transition-all hover:bg-brand-hover active:scale-95 flex items-center justify-center z-40"
-          aria-label="Add task"
-        >
-          <Plus className="w-6 h-6" aria-hidden="true" />
-        </button>
+        <Fab label="Add task" onClick={() => setCreatingTask(true)} />
       )}
 
       {/* ── Bulk action floating toolbar ────────────────────────────── */}

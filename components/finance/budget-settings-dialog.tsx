@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Loader2 } from "lucide-react";
+import { Loader2, PiggyBank } from "lucide-react";
 import {
   hasChanges,
   planBudgetChanges,
@@ -103,7 +103,7 @@ export function BudgetSettingsDialog({
         }}
       >
         <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto md:max-w-lg">
-          <DialogHeader className="gap-1 pr-8">
+          <DialogHeader icon={PiggyBank} tone="finance">
             <DialogTitle>Budget settings</DialogTitle>
             <DialogDescription className="text-xs">
               Monthly limits that repeat every month until you change them. Leave a box empty for no budget.

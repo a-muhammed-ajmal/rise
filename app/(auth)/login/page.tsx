@@ -141,7 +141,7 @@ export default function LoginPage() {
     >
       <Suspense
         fallback={
-          <div className="w-full max-w-sm h-64 rounded-xl bg-card animate-pulse" />
+          <div className="w-full max-w-sm h-64 rounded-xl skeleton" />
         }
       >
         <LoginForm />

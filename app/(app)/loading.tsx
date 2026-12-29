@@ -16,39 +16,39 @@ export default function DashboardLoading() {
       {/* Greeting + daily quote */}
       <div className="space-y-3">
         <div className="space-y-2">
-          <div className="h-3 w-40 rounded bg-muted animate-pulse" />
-          <div className="h-8 w-52 rounded-lg bg-muted animate-pulse" />
+          <div className="h-3 w-40 rounded skeleton" />
+          <div className="h-8 w-52 rounded-lg skeleton" />
         </div>
-        <div className="h-12 rounded-lg bg-muted animate-pulse" />
+        <div className="h-12 rounded-lg skeleton" />
       </div>
 
       {/* Quick stats — same 3-up grid as the live page */}
       <div className="grid grid-cols-3 gap-2 md:gap-4">
         {[1, 2, 3].map((i) => (
-          <div key={i} className="h-24 rounded-lg bg-muted animate-pulse" />
+          <div key={i} className="h-24 rounded-lg skeleton" />
         ))}
       </div>
 
       {/* Focus + Tasks | Habits + Needs attention */}
       <div className="grid items-start gap-6 md:grid-cols-[repeat(auto-fit,minmax(min(100%,20rem),1fr))]">
         <div className="space-y-6">
-          <div className="h-36 rounded-lg bg-muted animate-pulse" />
-          <div className="h-64 rounded-lg bg-muted animate-pulse" />
+          <div className="h-36 rounded-lg skeleton" />
+          <div className="h-64 rounded-lg skeleton" />
         </div>
         <div className="space-y-6">
-          <div className="h-48 rounded-lg bg-muted animate-pulse" />
-          <div className="h-40 rounded-lg bg-muted animate-pulse" />
+          <div className="h-48 rounded-lg skeleton" />
+          <div className="h-40 rounded-lg skeleton" />
         </div>
       </div>
 
       {/* Touch Base + Goals */}
       <div className="grid items-start gap-6 md:grid-cols-[repeat(auto-fit,minmax(min(100%,20rem),1fr))]">
-        <div className="h-56 rounded-lg bg-muted animate-pulse" />
-        <div className="h-56 rounded-lg bg-muted animate-pulse" />
+        <div className="h-56 rounded-lg skeleton" />
+        <div className="h-56 rounded-lg skeleton" />
       </div>
 
       {/* AI Assistant */}
-      <div className="h-20 rounded-lg bg-muted animate-pulse" />
+      <div className="h-20 rounded-lg skeleton" />
       <span className="sr-only">Loading Home</span>
     </div>
   );

@@ -206,11 +206,11 @@ export function BudgetsView({
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
                       <DropdownMenuItem onClick={() => onSettings(line.category)}>
-                        <Pencil className="mr-2 size-4" aria-hidden="true" /> Edit amount
+                        <Pencil aria-hidden="true" /> Edit amount
                       </DropdownMenuItem>
                       <DropdownMenuSeparator />
-                      <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={() => onDelete(line.id)}>
-                        <Trash2 className="mr-2 size-4" aria-hidden="true" /> Remove budget
+                      <DropdownMenuItem variant="destructive" onClick={() => onDelete(line.id)}>
+                        <Trash2 aria-hidden="true" /> Remove budget
                       </DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>

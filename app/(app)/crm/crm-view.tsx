@@ -25,7 +25,6 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
-  DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
   Select,
@@ -35,18 +34,23 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { DateTimePicker } from "@/components/productivity/DateTimePicker";
+import { IconTile } from "@/components/ui/icon-tile";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Fab } from "@/components/ui/fab";
+import { RowMenuTrigger } from "@/components/ui/row-menu-trigger";
+import { DateField } from "@/components/productivity/date-field";
 import {
   Plus,
   Search,
   Building2,
   Loader2,
   Users,
-  MoreVertical,
   Pencil,
   Trash2,
   Phone,
   Mail,
+  UserPen,
+  UserPlus,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -160,10 +164,8 @@ export function CRMView({ initial }: { initial: ServerSnapshot<Contact[]> | null
       className="module-tone tone-crm p-3 md:p-5 max-w-2xl space-y-3"
     >
       <div className="flex items-center justify-between slide-up stagger-1">
-        <h1 className="text-h1 font-heading tracking-tight flex items-center gap-2">
-          <div className="w-7 h-7 rounded-lg bg-mod-crm-tint flex items-center justify-center">
-            <Users className="w-4 h-4 text-mod-crm" />
-          </div>
+        <h1 className="text-h1 font-heading tracking-tight flex items-center gap-2.5">
+          <IconTile icon={Users} tone="crm" size="md" />
           CRM
         </h1>
         <Button
@@ -186,25 +188,20 @@ export function CRMView({ initial }: { initial: ServerSnapshot<Contact[]> | null
       </div>
 
       {filtered.length === 0 ? (
-        <div className="text-center py-12 space-y-2 slide-up stagger-3">
-          <div className="w-16 h-16 rounded-2xl bg-mod-crm-tint flex items-center justify-center mx-auto mb-3">
-            <Users className="w-8 h-8 text-mod-crm" />
-          </div>
-          <p className="text-muted-foreground text-sm">
+        <EmptyState icon={Users} tone="crm" className="slide-up stagger-3">
             {search ? "No contacts match your search." : "No contacts yet."}
-          </p>
-        </div>
+          </EmptyState>
       ) : (
-        <div className="space-y-2 slide-up stagger-3">
+        <div className="space-y-2 stagger-list">
           {filtered.map((contact) => (
             <Card
               key={contact.id}
-              className="card-hover cursor-pointer border-l-4 border-mod-crm"
+              className="card-hover cursor-pointer py-0"
               onClick={() => setSelected(contact)}
             >
-              <CardContent className="p-3 flex items-center gap-3">
-                <div className="w-10 h-10 rounded-full bg-mod-crm-tint flex items-center justify-center shrink-0">
-                  <span className="text-mod-crm font-semibold">
+              <CardContent className="p-3.5 flex items-center gap-3">
+                <div className="home-avatar tone-crm w-11 h-11 rounded-full flex items-center justify-center shrink-0" aria-hidden="true">
+                  <span className="font-semibold">
                     {contact.name[0].toUpperCase()}
                   </span>
                 </div>
@@ -226,30 +223,28 @@ export function CRMView({ initial }: { initial: ServerSnapshot<Contact[]> | null
                   </div>
                 </div>
                 <div className="shrink-0 flex flex-col items-end gap-1">
-                  <Badge variant="secondary" className={`text-xs ${STAGE_COLORS[contact.stage]}`}>
+                  <Badge variant="secondary" className={`text-xs capitalize ${STAGE_COLORS[contact.stage]}`}>
                     {contact.stage}
                   </Badge>
-                  <Badge variant="outline" className="text-xs">{contact.type}</Badge>
+                  <Badge variant="outline" className="text-xs capitalize">{contact.type}</Badge>
                 </div>
                 <DropdownMenu>
-                  <DropdownMenuTrigger
-                    className="h-7 w-7 inline-flex items-center justify-center rounded-md hover:bg-accent"
+                  <RowMenuTrigger
+                    label={`Options for ${contact.name}`}
                     onClick={(e) => e.stopPropagation()}
-                  >
-                    <MoreVertical className="w-4 h-4" />
-                  </DropdownMenuTrigger>
+                  />
                   <DropdownMenuContent align="end">
                     <DropdownMenuItem
                       onClick={(e) => { e.stopPropagation(); setEditContact(contact); setContactFormOpen(true); }}
                     >
-                      <Pencil className="w-4 h-4 mr-2" /> Edit
+                      <Pencil aria-hidden="true" /> Edit
                     </DropdownMenuItem>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem
-                      className="text-destructive focus:text-destructive"
+                      variant="destructive"
                       onClick={(e) => { e.stopPropagation(); setDeleteContactId(contact.id); }}
                     >
-                      <Trash2 className="w-4 h-4 mr-2" /> Delete
+                      <Trash2 aria-hidden="true" /> Delete
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
@@ -259,14 +254,7 @@ export function CRMView({ initial }: { initial: ServerSnapshot<Contact[]> | null
         </div>
       )}
 
-      <button
-        type="button"
-        onClick={() => { setEditContact(null); setContactFormOpen(true); }}
-        className="fixed bottom-20 right-4 md:hidden w-14 h-14 rounded-full bg-brand-action text-white shadow-brand transition-all hover:bg-brand-hover active:scale-95 flex items-center justify-center z-40"
-        aria-label="Add contact"
-      >
-        <Plus className="w-6 h-6" />
-      </button>
+      <Fab label="Add contact" onClick={() => { setEditContact(null); setContactFormOpen(true); }} />
 
       <ContactForm
         open={contactFormOpen}
@@ -290,7 +278,7 @@ export function CRMView({ initial }: { initial: ServerSnapshot<Contact[]> | null
         open={!!deleteContactId}
         onOpenChange={(v) => { if (!v) setDeleteContactId(null); }}
         title="Delete contact?"
-        description="This contact and all their interactions will be permanently deleted."
+        description="This contact will move to the recycle bin. Their interactions stay attached and can be restored with them."
         onConfirm={handleDeleteContact}
       />
     </div>
@@ -395,7 +383,7 @@ function ContactForm({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="md:max-w-md max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
+        <DialogHeader icon={initial ? UserPen : UserPlus} tone="crm">
           <DialogTitle>{initial ? "Edit Contact" : "New Contact"}</DialogTitle>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -432,7 +420,7 @@ function ContactForm({
                   if (isContactType(value)) setType(value);
                 }}
               >
-                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectTrigger><SelectValue className="capitalize" /></SelectTrigger>
                 <SelectContent>
                   {CONTACT_TYPES.map((t) => (
                     <SelectItem key={t} value={t}>{t.charAt(0).toUpperCase() + t.slice(1)}</SelectItem>
@@ -448,7 +436,7 @@ function ContactForm({
                   if (isContactStage(value)) setStage(value);
                 }}
               >
-                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectTrigger><SelectValue className="capitalize" /></SelectTrigger>
                 <SelectContent>
                   {STAGES.map((s) => (
                     <SelectItem key={s} value={s}>{s.charAt(0).toUpperCase() + s.slice(1)}</SelectItem>
@@ -491,7 +479,6 @@ function ContactDetail({
   const [note, setNote] = useState("");
   const [intType, setIntType] = useState<Interaction["type"]>("call");
   const [followUp, setFollowUp] = useState("");
-  const [showFollowUpPicker, setShowFollowUpPicker] = useState(false);
   const [deleteIntId, setDeleteIntId] = useState<string | null>(null);
   const [stageSaving, setStageSaving] = useState(false);
 
@@ -588,13 +575,18 @@ function ContactDetail({
   return (
     <Dialog open onOpenChange={onClose}>
       <DialogContent className="md:max-w-md max-h-[85vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-full bg-mod-crm-tint flex items-center justify-center">
-              <span className="text-mod-crm font-semibold text-sm">{contact.name[0]}</span>
-            </div>
-            {contact.name}
-          </DialogTitle>
+        <DialogHeader
+          tone="crm"
+          media={
+            <span
+              className="home-avatar inline-flex size-10 shrink-0 items-center justify-center rounded-full font-semibold"
+              aria-hidden="true"
+            >
+              {contact.name[0]?.toUpperCase()}
+            </span>
+          }
+        >
+          <DialogTitle>{contact.name}</DialogTitle>
         </DialogHeader>
 
         <div className="space-y-4">
@@ -603,7 +595,7 @@ function ContactDetail({
             {contact.email && (
               <div>
                 <p className="text-xs text-muted-foreground">Email</p>
-                <a href={`mailto:${contact.email}`} className="text-primary hover:underline flex items-center gap-1">
+                <a href={`mailto:${contact.email}`} className="rounded-sm text-brand-text outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/25 flex items-center gap-1 min-w-0 break-all">
                   <Mail className="w-3 h-3" />{contact.email}
                 </a>
               </div>
@@ -611,7 +603,7 @@ function ContactDetail({
             {contact.phone && (
               <div>
                 <p className="text-xs text-muted-foreground">Phone</p>
-                <a href={`tel:${contact.phone}`} className="text-primary hover:underline flex items-center gap-1">
+                <a href={`tel:${contact.phone}`} className="rounded-sm text-brand-text outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/25 flex items-center gap-1 min-w-0 break-all">
                   <Phone className="w-3 h-3" />{contact.phone}
                 </a>
               </div>
@@ -654,7 +646,8 @@ function ContactDetail({
                   type="button"
                   disabled={stageSaving}
                   onClick={() => updateStage(s)}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors ${contact.stage === s ? STAGE_COLORS[s] + " ring-2 ring-offset-1 ring-current" : "bg-accent text-accent-foreground hover:bg-accent/80"}`}
+                  aria-pressed={contact.stage === s}
+                  className={`min-h-9 px-3 rounded-full text-xs font-medium transition-colors ${contact.stage === s ? STAGE_COLORS[s] + " ring-1 ring-inset ring-current" : "bg-muted text-muted-foreground hover:bg-accent hover:text-accent-foreground"}`}
                 >
                   {s.charAt(0).toUpperCase() + s.slice(1)}
                 </button>
@@ -676,14 +669,14 @@ function ContactDetail({
 
           {/* Log form */}
           {logOpen && (
-            <form onSubmit={logInteraction} className="space-y-3 p-3 rounded-lg bg-accent/50">
+            <form onSubmit={logInteraction} className="panel-in space-y-3 p-3.5 rounded-xl border border-border bg-muted/50">
               <Select
                 value={intType}
                 onValueChange={(value) => {
                   if (isInteractionType(value)) setIntType(value);
                 }}
               >
-                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectTrigger><SelectValue className="capitalize" /></SelectTrigger>
                 <SelectContent>
                   {INTERACTION_TYPES.map((t) => (
                     <SelectItem key={t} value={t}>{t.charAt(0).toUpperCase() + t.slice(1)}</SelectItem>
@@ -697,26 +690,11 @@ function ContactDetail({
                 rows={2}
                 required
               />
-              <div className="space-y-2">
-                <Button type="button" variant="outline" className="w-full justify-between" onClick={() => setShowFollowUpPicker(true)}>
-                  <span>{followUp ? formatDate(followUp) : "Pick follow-up date"}</span>
-                  <span className="text-xs text-muted-foreground">{followUp ? "Change" : "Choose"}</span>
-                </Button>
-                {showFollowUpPicker && (
-                  <div className="fixed inset-0 z-[60] flex items-end justify-center bg-[rgba(26,26,46,0.35)] p-3 md:items-center">
-                    <DateTimePicker
-                      initialDate={followUp ? new Date(`${followUp}T12:00:00`) : new Date()}
-                      mode="date"
-                      onSave={(date) => {
-                        const next = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
-                        setFollowUp(next)
-                        setShowFollowUpPicker(false)
-                      }}
-                      onCancel={() => setShowFollowUpPicker(false)}
-                    />
-                  </div>
-                )}
-              </div>
+              <DateField
+                value={followUp}
+                onChange={setFollowUp}
+                placeholder="Pick a follow-up date"
+              />
               <Button size="sm" type="submit">Save</Button>
             </form>
           )}
@@ -730,16 +708,16 @@ function ContactDetail({
               <p className="text-sm text-muted-foreground">No interactions logged.</p>
             ) : (
               interactions.map((i) => (
-                <div key={i.id} className="p-2.5 rounded-lg border border-border space-y-1 group relative">
+                <div key={i.id} className="py-2 pl-3.5 pr-2 rounded-lg border border-border space-y-1">
                   <div className="flex justify-between items-center">
-                    <Badge variant="outline" className="text-xs">{i.type}</Badge>
+                    <Badge variant="outline" className="text-xs capitalize">{i.type}</Badge>
                     <div className="flex items-center gap-1">
                       <span className="text-xs text-muted-foreground">{formatDate(i.date)}</span>
                       <button
                         type="button"
                         aria-label="Delete interaction"
                         onClick={() => setDeleteIntId(i.id)}
-                        className="opacity-0 group-hover:opacity-100 transition-opacity h-5 w-5 inline-flex items-center justify-center rounded text-muted-foreground hover:text-destructive"
+                        className="hit-area h-8 w-8 inline-flex items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-[var(--color-danger-tint)] hover:text-destructive"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -760,7 +738,7 @@ function ContactDetail({
         open={!!deleteIntId}
         onOpenChange={(v) => { if (!v) setDeleteIntId(null); }}
         title="Delete interaction?"
-        description="This interaction log will be permanently removed."
+        description="This interaction will move to the recycle bin and can be restored."
         onConfirm={handleDeleteInteraction}
       />
     </Dialog>

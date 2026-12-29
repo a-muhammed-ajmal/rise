@@ -77,19 +77,19 @@ export function Topbar({ email, fullName, avatarUrl }: TopbarProps) {
         <button
           type="button"
           onClick={toggle}
-          className="h-9 w-9 inline-flex items-center justify-center rounded-md border-[1.5px] border-border hover:border-[var(--border-brand)] hover:bg-accent active:scale-95 transition-all"
+          className="hit-area h-9 w-9 inline-flex items-center justify-center rounded-full border border-border bg-card text-muted-foreground hover:border-[var(--border-brand)] hover:bg-accent hover:text-accent-foreground active:scale-95 transition-[color,background-color,border-color,transform]"
           aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
         >
           {theme === "dark" ? (
-            <Sun className="w-4 h-4 text-muted-foreground" />
+            <Sun key="sun" className="theme-icon w-[18px] h-[18px]" />
           ) : (
-            <Moon className="w-4 h-4 text-muted-foreground" />
+            <Moon key="moon" className="theme-icon w-[18px] h-[18px]" />
           )}
         </button>
 
         {/* User menu */}
         <DropdownMenu>
-          <DropdownMenuTrigger className="rounded-full h-9 w-9 inline-flex items-center justify-center cursor-pointer" aria-label="User menu">
+          <DropdownMenuTrigger className="hit-area rounded-full h-9 w-9 inline-flex items-center justify-center cursor-pointer outline-none ring-2 ring-transparent transition-shadow hover:ring-[var(--border-brand)] focus-visible:ring-ring/50 data-popup-open:ring-[var(--border-brand)]" aria-label="User menu">
             <Avatar className="h-8 w-8">
               {avatarUrl && <AvatarImage src={avatarUrl} alt={displayName} />}
               <AvatarFallback className="bg-primary text-primary-foreground text-xs font-semibold">
@@ -97,27 +97,29 @@ export function Topbar({ email, fullName, avatarUrl }: TopbarProps) {
               </AvatarFallback>
             </Avatar>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-52">
-            <div className="px-2 py-1.5">
-              {fullName && (
-                <p className="text-sm font-medium truncate">{fullName}</p>
-              )}
-              <p className="text-xs text-muted-foreground truncate">{email}</p>
+          <DropdownMenuContent align="end" className="w-64">
+            <div className="flex items-center gap-3 px-2.5 py-2">
+              <Avatar className="h-10 w-10">
+                {avatarUrl && <AvatarImage src={avatarUrl} alt="" />}
+                <AvatarFallback className="bg-primary text-primary-foreground text-sm font-semibold">
+                  {initials}
+                </AvatarFallback>
+              </Avatar>
+              <div className="min-w-0">
+                {fullName && (
+                  <p className="text-sm font-semibold truncate">{fullName}</p>
+                )}
+                <p className="text-xs text-muted-foreground truncate">{email}</p>
+              </div>
             </div>
             <DropdownMenuSeparator />
-            <DropdownMenuItem
-              onClick={() => router.push("/settings")}
-              className="cursor-pointer"
-            >
-              <Settings className="w-4 h-4 mr-2" />
+            <DropdownMenuItem onClick={() => router.push("/settings")}>
+              <Settings />
               Settings
             </DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuItem
-              onClick={handleSignOut}
-              className="text-destructive focus:text-destructive cursor-pointer"
-            >
-              <LogOut className="w-4 h-4 mr-2" />
+            <DropdownMenuItem variant="destructive" onClick={handleSignOut}>
+              <LogOut />
               Sign out
             </DropdownMenuItem>
           </DropdownMenuContent>

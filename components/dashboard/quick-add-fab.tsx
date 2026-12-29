@@ -25,13 +25,15 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Fab } from "@/components/ui/fab";
+import type { Tone } from "@/components/ui/icon-tile";
+import { LaunchTile } from "@/components/ui/launch-tile";
 
 import { useTasks } from "@/lib/hooks/use-tasks";
 import { useProjects } from "@/lib/hooks/use-projects";
 import { usePaymentMethods } from "@/lib/hooks/use-payment-methods";
 import { useCategories } from "@/lib/hooks/use-categories";
 
-import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
 // The three inline forms are the bulk of this component's weight and none of
@@ -61,22 +63,22 @@ type Tile = {
   key: string;
   label: string;
   Icon: LucideIcon;
-  cls: string;
+  tone: Tone;
 } & ({ action: InlineAction } | { href: string });
 
-// Every add action in the app. Static class strings so Tailwind keeps them.
+// Every add action in the app.
 const TILES: Tile[] = [
-  { key: "task", label: "Task", Icon: CheckSquare, cls: "bg-mod-tasks-tint text-mod-tasks", action: "task" },
-  { key: "project", label: "Project", Icon: FolderPlus, cls: "bg-mod-tasks-tint text-mod-tasks", action: "project" },
-  { key: "habit", label: "Habit", Icon: HeartPulse, cls: "bg-mod-wellness-tint text-mod-wellness", href: "/wellness?add=habit" },
-  { key: "goal", label: "Goal", Icon: Target, cls: "bg-mod-goals-tint text-mod-goals", href: "/goals?add=goal" },
-  { key: "income", label: "Income", Icon: TrendingUp, cls: "bg-mod-finance-tint text-mod-finance", action: "income" },
-  { key: "expense", label: "Expense", Icon: TrendingDown, cls: "bg-mod-finance-tint text-mod-finance", action: "expense" },
-  { key: "transfer", label: "Transfer", Icon: ArrowLeftRight, cls: "bg-mod-finance-tint text-mod-finance", href: "/finance?add=transfer" },
-  { key: "journal", label: "Journal", Icon: NotebookPen, cls: "bg-mod-goals-tint text-mod-goals", href: "/goals?add=journal" },
-  { key: "note", label: "Note", Icon: StickyNote, cls: "bg-mod-knowledge-tint text-mod-knowledge", href: "/knowledge?add=note" },
-  { key: "bookmark", label: "Bookmark", Icon: Bookmark, cls: "bg-mod-knowledge-tint text-mod-knowledge", href: "/knowledge?add=link" },
-  { key: "contact", label: "Contact", Icon: UserPlus, cls: "bg-mod-crm-tint text-mod-crm", href: "/crm?add=contact" },
+  { key: "task", label: "Task", Icon: CheckSquare, tone: "tasks", action: "task" },
+  { key: "project", label: "Project", Icon: FolderPlus, tone: "tasks", action: "project" },
+  { key: "habit", label: "Habit", Icon: HeartPulse, tone: "wellness", href: "/wellness?add=habit" },
+  { key: "goal", label: "Goal", Icon: Target, tone: "goals", href: "/goals?add=goal" },
+  { key: "income", label: "Income", Icon: TrendingUp, tone: "finance", action: "income" },
+  { key: "expense", label: "Expense", Icon: TrendingDown, tone: "finance", action: "expense" },
+  { key: "transfer", label: "Transfer", Icon: ArrowLeftRight, tone: "finance", href: "/finance?add=transfer" },
+  { key: "journal", label: "Journal", Icon: NotebookPen, tone: "goals", href: "/goals?add=journal" },
+  { key: "note", label: "Note", Icon: StickyNote, tone: "knowledge", href: "/knowledge?add=note" },
+  { key: "bookmark", label: "Bookmark", Icon: Bookmark, tone: "knowledge", href: "/knowledge?add=link" },
+  { key: "contact", label: "Contact", Icon: UserPlus, tone: "crm", href: "/crm?add=contact" },
 ];
 
 export function QuickAddFab() {
@@ -86,17 +88,14 @@ export function QuickAddFab() {
 
   return (
     <>
-      <button
-        type="button"
+      <Fab
+        label="Quick add"
+        desktop
         onClick={() => {
           setPrimed(true);
           setMenuOpen(true);
         }}
-        aria-label="Quick add"
-        className="home-fab tap-target fixed bottom-20 right-4 z-40 flex h-14 w-14 items-center justify-center rounded-full text-white transition-transform active:scale-95 md:bottom-6"
-      >
-        <Plus className="h-6 w-6" aria-hidden="true" />
-      </button>
+      />
 
       {primed && <QuickAddPanel menuOpen={menuOpen} setMenuOpen={setMenuOpen} />}
     </>
@@ -140,29 +139,20 @@ function QuickAddPanel({
     <>
       <Dialog open={menuOpen} onOpenChange={setMenuOpen}>
         <DialogContent className="md:max-w-md">
-          <DialogHeader>
+          <DialogHeader icon={Plus}>
             <DialogTitle>Quick add</DialogTitle>
           </DialogHeader>
 
-          <div className="grid grid-cols-4 gap-2 pt-1">
-            {TILES.map((tile) => (
-              <button
+          <div className="-mx-1 grid grid-cols-4 gap-1">
+            {TILES.map((tile, index) => (
+              <LaunchTile
                 key={tile.key}
-                type="button"
+                icon={tile.Icon}
+                tone={tile.tone}
+                label={tile.label}
+                index={index}
                 onClick={() => handleTile(tile)}
-                className="tappable flex min-h-[76px] flex-col items-center justify-center gap-1.5 rounded-2xl border border-border p-2 text-center transition-colors hover:bg-accent/40"
-              >
-                <span
-                  className={cn(
-                    "flex h-9 w-9 items-center justify-center rounded-xl",
-                    tile.cls,
-                  )}
-                  aria-hidden="true"
-                >
-                  <tile.Icon className="h-5 w-5" />
-                </span>
-                <span className="text-xs font-medium leading-tight">{tile.label}</span>
-              </button>
+              />
             ))}
           </div>
         </DialogContent>

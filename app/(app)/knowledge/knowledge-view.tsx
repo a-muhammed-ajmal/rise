@@ -26,9 +26,12 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
-  DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { IconTile } from "@/components/ui/icon-tile";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Fab } from "@/components/ui/fab";
+import { RowMenuTrigger } from "@/components/ui/row-menu-trigger";
 import {
   Plus,
   Search,
@@ -36,7 +39,6 @@ import {
   LinkIcon,
   Loader2,
   BookOpen,
-  MoreVertical,
   Pencil,
   Trash2,
   ExternalLink,
@@ -165,10 +167,8 @@ export function KnowledgeView({
       className="module-tone tone-knowledge p-3 md:p-5 max-w-2xl space-y-3"
     >
       <div className="flex items-center justify-between slide-up stagger-1">
-        <h1 className="text-h1 font-heading tracking-tight flex items-center gap-2">
-          <div className="w-7 h-7 rounded-lg bg-mod-knowledge-tint flex items-center justify-center">
-            <BookOpen className="w-4 h-4 text-mod-knowledge" />
-          </div>
+        <h1 className="text-h1 font-heading tracking-tight flex items-center gap-2.5">
+          <IconTile icon={BookOpen} tone="knowledge" size="md" />
           Knowledge
         </h1>
         <div className="flex gap-2">
@@ -217,21 +217,16 @@ export function KnowledgeView({
       </Tabs>
 
       {tab === "notes" && (
-        <div className="space-y-3 slide-up stagger-3">
+        <div className="space-y-3 stagger-list">
           {filteredNotes.length === 0 ? (
-            <div className="text-center py-12 space-y-2">
-              <div className="w-16 h-16 rounded-2xl bg-mod-knowledge-tint flex items-center justify-center mx-auto mb-3">
-                <StickyNote className="w-8 h-8 text-mod-knowledge" />
-              </div>
-              <p className="text-muted-foreground text-sm">
+            <EmptyState icon={StickyNote} tone="knowledge">
                 {search ? "No notes match your search." : "No notes yet."}
-              </p>
-            </div>
+              </EmptyState>
           ) : (
             filteredNotes.map((note) => (
-              <Card key={note.id} className="card-hover group">
-                <CardContent className="p-3 space-y-2">
-                  <div className="flex justify-between items-start gap-2">
+              <Card key={note.id} className="card-hover py-0">
+                <CardContent className="p-4 space-y-2">
+                  <div className="flex justify-between items-center gap-2">
                     <p
                       className="font-medium text-sm cursor-pointer flex-1 truncate"
                       onClick={() => { setEditNote(note); setNoteOpen(true); }}
@@ -241,19 +236,17 @@ export function KnowledgeView({
                     <div className="flex items-center gap-1 shrink-0">
                       <p className="text-xs text-muted-foreground">{formatDate(note.updated_at)}</p>
                       <DropdownMenu>
-                        <DropdownMenuTrigger className="h-6 w-6 inline-flex items-center justify-center rounded hover:bg-accent opacity-0 group-hover:opacity-100 transition-opacity">
-                          <MoreVertical className="w-3.5 h-3.5" />
-                        </DropdownMenuTrigger>
+                        <RowMenuTrigger label={`Options for ${note.title}`} />
                         <DropdownMenuContent align="end">
                           <DropdownMenuItem onClick={() => { setEditNote(note); setNoteOpen(true); }}>
-                            <Pencil className="w-4 h-4 mr-2" /> Edit
+                            <Pencil aria-hidden="true" /> Edit
                           </DropdownMenuItem>
                           <DropdownMenuSeparator />
                           <DropdownMenuItem
-                            className="text-destructive focus:text-destructive"
+                            variant="destructive"
                             onClick={() => setDeleteNoteId(note.id)}
                           >
-                            <Trash2 className="w-4 h-4 mr-2" /> Delete
+                            <Trash2 aria-hidden="true" /> Delete
                           </DropdownMenuItem>
                         </DropdownMenuContent>
                       </DropdownMenu>
@@ -275,23 +268,16 @@ export function KnowledgeView({
       )}
 
       {tab === "links" && (
-        <div className="space-y-2 slide-up stagger-3">
+        <div className="space-y-3 stagger-list">
           {filteredLinks.length === 0 ? (
-            <div className="text-center py-12 space-y-2">
-              <div className="w-16 h-16 rounded-2xl bg-mod-knowledge-tint flex items-center justify-center mx-auto mb-3">
-                <LinkIcon className="w-8 h-8 text-mod-knowledge" />
-              </div>
-              <p className="text-muted-foreground text-sm">
+            <EmptyState icon={LinkIcon} tone="knowledge">
                 {search ? "No links match your search." : "No links saved yet."}
-              </p>
-            </div>
+              </EmptyState>
           ) : (
             filteredLinks.map((link) => (
-              <Card key={link.id} className="card-hover group">
-                <CardContent className="p-3 flex items-start gap-3">
-                  <div className="w-8 h-8 rounded bg-mod-knowledge-tint flex items-center justify-center shrink-0 mt-0.5">
-                    <LinkIcon className="w-4 h-4 text-mod-knowledge" />
-                  </div>
+              <Card key={link.id} className="card-hover py-0">
+                <CardContent className="p-4 flex items-start gap-3">
+                  <IconTile icon={LinkIcon} tone="knowledge" variant="soft" size="md" />
                   <div className="flex-1 min-w-0">
                     <div className="flex items-start justify-between gap-2">
                       <a
@@ -305,19 +291,17 @@ export function KnowledgeView({
                         <ExternalLink className="w-3 h-3 inline ml-1 opacity-60" />
                       </a>
                       <DropdownMenu>
-                        <DropdownMenuTrigger className="h-6 w-6 shrink-0 inline-flex items-center justify-center rounded hover:bg-accent opacity-0 group-hover:opacity-100 transition-opacity">
-                          <MoreVertical className="w-3.5 h-3.5" />
-                        </DropdownMenuTrigger>
+                        <RowMenuTrigger label={`Options for ${link.title ?? link.url}`} />
                         <DropdownMenuContent align="end">
                           <DropdownMenuItem onClick={() => { setEditLink(link); setLinkOpen(true); }}>
-                            <Pencil className="w-4 h-4 mr-2" /> Edit
+                            <Pencil aria-hidden="true" /> Edit
                           </DropdownMenuItem>
                           <DropdownMenuSeparator />
                           <DropdownMenuItem
-                            className="text-destructive focus:text-destructive"
+                            variant="destructive"
                             onClick={() => setDeleteLinkId(link.id)}
                           >
-                            <Trash2 className="w-4 h-4 mr-2" /> Delete
+                            <Trash2 aria-hidden="true" /> Delete
                           </DropdownMenuItem>
                         </DropdownMenuContent>
                       </DropdownMenu>
@@ -341,14 +325,7 @@ export function KnowledgeView({
         </div>
       )}
 
-      <button
-        type="button"
-        onClick={() => { setEditNote(null); setNoteOpen(true); }}
-        className="fixed bottom-20 right-4 md:hidden w-14 h-14 rounded-full bg-brand-action text-white shadow-brand transition-all hover:bg-brand-hover active:scale-95 flex items-center justify-center z-40"
-        aria-label="Add note"
-      >
-        <Plus className="w-6 h-6" />
-      </button>
+      <Fab label="Add note" onClick={() => { setEditNote(null); setNoteOpen(true); }} />
 
       <NoteDialog
         open={noteOpen}
@@ -453,7 +430,7 @@ function NoteDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="md:max-w-lg">
-        <DialogHeader>
+        <DialogHeader icon={StickyNote} tone="knowledge">
           <DialogTitle>{note ? "Edit Note" : "New Note"}</DialogTitle>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -559,7 +536,7 @@ function LinkDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="md:max-w-md">
-        <DialogHeader>
+        <DialogHeader icon={LinkIcon} tone="knowledge">
           <DialogTitle>{link ? "Edit Link" : "Save Link"}</DialogTitle>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">

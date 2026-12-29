@@ -4,6 +4,7 @@ import { Heart, Mail, Phone, Target, Users, Wallet } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
+import { IconTile } from "@/components/ui/icon-tile";
 import { RiseLogo } from "@/components/brand/rise-logo";
 import { formatAmount } from "@/lib/format";
 import { goalTargetLabel, lastContactLabel } from "@/lib/home";
@@ -139,18 +140,13 @@ export function HomeView({
         {followUps.length > 0 && (
           <Card className="home-card tone-crm slide-up stagger-4" aria-label="Touch base">
             <CardHeader className="flex flex-row items-center justify-between gap-3">
-              <CardTitle className="text-base flex items-center gap-2">
-                <div
-                  className="w-6 h-6 rounded-md bg-mod-crm-tint flex items-center justify-center"
-                  aria-hidden="true"
-                >
-                  <Users className="w-3.5 h-3.5 text-mod-crm" />
-                </div>
+              <CardTitle className="text-base flex items-center gap-2.5">
+                <IconTile icon={Users} tone="crm" />
                 Touch Base
               </CardTitle>
               <Link
                 href="/crm"
-                className="inline-flex min-h-11 items-center text-label text-brand-text hover:underline active:opacity-80"
+                className="-my-2 inline-flex min-h-11 items-center text-label font-medium text-brand-text hover:underline active:opacity-80"
               >
                 View all
               </Link>
@@ -218,18 +214,13 @@ export function HomeView({
 
         <Card className="home-card tone-goals slide-up stagger-4" aria-label="Goals">
           <CardHeader className="flex flex-row items-center justify-between gap-3">
-            <CardTitle className="text-base flex items-center gap-2">
-              <div
-                className="w-6 h-6 rounded-md bg-mod-goals-tint flex items-center justify-center"
-                aria-hidden="true"
-              >
-                <Target className="w-3.5 h-3.5 text-mod-goals" />
-              </div>
+            <CardTitle className="text-base flex items-center gap-2.5">
+              <IconTile icon={Target} tone="goals" />
               Goals
             </CardTitle>
             <Link
               href="/goals"
-              className="inline-flex min-h-11 items-center text-label text-brand-text hover:underline active:opacity-80"
+              className="-my-2 inline-flex min-h-11 items-center text-label font-medium text-brand-text hover:underline active:opacity-80"
             >
               View all
             </Link>
@@ -287,13 +278,8 @@ export function HomeView({
       <Card className="home-card tone-brand slide-up stagger-4" aria-label="AI Assistant">
         <CardContent className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between md:gap-6">
           <div className="min-w-0 space-y-1">
-            <CardTitle className="text-base flex items-center gap-2">
-              <div
-                className="w-6 h-6 rounded-md bg-brand-tint flex items-center justify-center"
-                aria-hidden="true"
-              >
-                <RiseLogo className="w-4 h-4" />
-              </div>
+            <CardTitle className="text-base flex items-center gap-2.5">
+              <RiseLogo plate className="size-7" />
               AI Assistant
             </CardTitle>
             <p className="text-sm text-muted-foreground">
