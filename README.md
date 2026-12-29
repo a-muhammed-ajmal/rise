@@ -158,7 +158,7 @@ Not scheduled through `pg_cron`: set the cadence under
 | Auth | Google OAuth via Supabase; single-user gate via `ALLOWED_USER_EMAIL` |
 | PWA | Service worker (`sw.js`) + Web Push at the exact minute (`web-push`, scheduled by pg_cron) |
 | Charts | Recharts |
-| Testing | Vitest 4 + Testing Library (1790 tests, 97.45% line coverage) + Playwright |
+| Testing | Vitest 4 + Testing Library (1797 tests, 97.45% line coverage) + Playwright |
 | Hosting | Vercel (Fluid Compute) |
 
 ---
@@ -537,9 +537,9 @@ curl -s https://<your-app>/api/mcp \
 
 | Metric | Value |
 | --- | --- |
-| Test count | 1790 passing across 92 test files |
+| Test count | 1797 passing across 94 test files |
 | Line coverage | 97.45% on `lib/**` |
 | DB tables | 33 (RLS enabled on all) |
 | AI tools | 91 (65 AUTO + 17 REVERSIBLE + 9 APPROVAL) |
 | Migrations | 28 files (001–023 plus 5 timestamped migrations: 3 hardening, 1 `avatars` bucket, 1 push reminders) |
-| Last phase | Phase 43 — Every task list sorts by due date, and selected tasks can be edited together |
+| Last phase | Phase 44 — Visual refresh: icons, menus, popups, cards, background and motion share one look on every page |
