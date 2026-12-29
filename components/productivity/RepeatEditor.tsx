@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import {
   parseRule,
@@ -117,15 +118,15 @@ export function RepeatEditor({ value, dueDate, onChange, onClose }: RepeatEditor
       role="dialog"
       aria-modal="true"
       aria-label="Repeat settings"
-      className="bg-popover rounded-2xl shadow-popup ring-1 ring-foreground/10 w-80 overflow-hidden"
+      className="w-[calc(100vw-2rem)] max-w-[22rem] overflow-hidden rounded-2xl border border-border bg-popover text-popover-foreground"
       onKeyDown={(e) => { if (e.key === 'Escape') onClose() }}
     >
       {/* Header */}
-      <div className="flex items-center justify-between px-4 py-3 border-b">
-        <span className="text-sm font-semibold">Repeats</span>
-        <button type="button" onClick={handleDone} className="text-xs font-semibold uppercase tracking-wide text-brand-text">
+      <div className="flex items-center justify-between border-b border-border bg-[var(--brand-tint)] py-2 pr-2 pl-5">
+        <span className="text-base font-semibold">Repeats</span>
+        <Button type="button" onClick={handleDone}>
           Done
-        </button>
+        </Button>
       </div>
 
       <div className="px-4 py-3 space-y-4 max-h-[60vh] overflow-y-auto">
@@ -137,10 +138,10 @@ export function RepeatEditor({ value, dueDate, onChange, onClose }: RepeatEditor
               type="button"
               onClick={() => applyPreset(p)}
               className={cn(
-                'px-2.5 py-1 rounded-full text-xs border transition-colors',
+                'min-h-10 px-3.5 rounded-full text-xs font-medium border transition-colors',
                 activePresetKey === p.key
-                  ? 'border-brand/50 text-brand-text bg-brand-tint'
-                  : 'border-border text-muted-foreground hover:border-ring'
+                  ? 'border-transparent bg-brand-action text-white'
+                  : 'border-input bg-card text-muted-foreground hover:border-[var(--border-brand)] hover:text-foreground'
               )}
             >
               {p.label}
@@ -164,7 +165,7 @@ export function RepeatEditor({ value, dueDate, onChange, onClose }: RepeatEditor
                   value={interval}
                   onChange={(e) => setInterval(Math.max(1, parseInt(e.target.value, 10) || 1))}
                   aria-label="Interval"
-                  className="w-16 h-9 rounded-lg border border-input px-2 text-sm text-center outline-none focus:border-ring"
+                  className="w-16 h-11 rounded-md border border-input px-2 text-sm text-center outline-none focus:border-ring"
                 />
                 <select
                   value={freq}
@@ -172,7 +173,7 @@ export function RepeatEditor({ value, dueDate, onChange, onClose }: RepeatEditor
                     if (isFrequency(e.target.value)) setFreq(e.target.value)
                   }}
                   aria-label="Frequency unit"
-                  className="flex-1 h-9 rounded-lg border border-input px-2 text-sm outline-none focus:border-ring bg-transparent"
+                  className="flex-1 h-11 rounded-md border border-input px-2 text-sm outline-none focus:border-ring bg-transparent"
                 >
                   {FREQUENCIES.map((f) => (
                     <option key={f} value={f}>
@@ -222,7 +223,7 @@ export function RepeatEditor({ value, dueDate, onChange, onClose }: RepeatEditor
                     value={untilDate}
                     onChange={(e) => { setUntilDate(e.target.value); setEndMode('on') }}
                     aria-label="End date"
-                    className="ml-auto h-8 rounded-md border border-input px-2 text-xs outline-none focus:border-ring bg-transparent"
+                    className="ml-auto h-10 rounded-md border border-input px-2 text-xs outline-none focus:border-ring bg-transparent"
                   />
                 </label>
                 <label className="flex items-center gap-2 py-1.5 cursor-pointer">
@@ -235,7 +236,7 @@ export function RepeatEditor({ value, dueDate, onChange, onClose }: RepeatEditor
                       value={count}
                       onChange={(e) => { setCount(Math.max(1, parseInt(e.target.value, 10) || 1)); setEndMode('after') }}
                       aria-label="Occurrence count"
-                      className="w-14 h-8 rounded-md border border-input px-2 text-xs text-center outline-none focus:border-ring"
+                      className="w-14 h-10 rounded-md border border-input px-2 text-xs text-center outline-none focus:border-ring"
                     />
                     <span className="text-xs text-muted-foreground">times</span>
                   </span>

@@ -48,6 +48,7 @@ import {
   SheetDescription,
 } from "@/components/ui/sheet";
 import { formatDateTime } from "@/lib/format";
+import { IconTile, type Tone } from "@/components/ui/icon-tile";
 import { cn } from "@/lib/utils";
 import {
   loadLatestConversation,
@@ -1061,32 +1062,27 @@ function AssistantContent({ initial }: { initial: ServerSnapshot<ConversationDat
   const QUICK_PROMPTS: {
     text: string;
     icon: LucideIcon;
-    color: string;
-    tint: string;
+    tone: Tone;
   }[] = [
     {
       text: "What should I focus on today?",
       icon: ListChecks,
-      color: "var(--mod-tasks)",
-      tint: "var(--mod-tasks-tint)",
+      tone: "tasks",
     },
     {
       text: "Show my daily briefing",
       icon: Sparkles,
-      color: "var(--brand-text)",
-      tint: "var(--brand-accent-tint)",
+      tone: "brand",
     },
     {
       text: "How are my goals progressing?",
       icon: Target,
-      color: "var(--mod-goals)",
-      tint: "var(--mod-goals-tint)",
+      tone: "goals",
     },
     {
       text: "Log AED 30 expense for lunch",
       icon: Wallet,
-      color: "var(--mod-finance)",
-      tint: "var(--mod-finance-tint)",
+      tone: "finance",
     },
   ];
 
@@ -1096,14 +1092,14 @@ function AssistantContent({ initial }: { initial: ServerSnapshot<ConversationDat
     pendingAttachments.some((a) => a.status === "done");
 
   return (
-    <div className="module-tone tone-brand flex flex-col h-[calc(100vh-4rem)] md:h-[calc(100vh-4rem)] max-w-3xl mx-auto">
+    <div className="module-tone tone-brand flex flex-col h-full max-w-3xl mx-auto">
       {/* Page heading — same pattern as every other module */}
       <div className="flex items-center justify-between gap-2 px-3 md:px-5 pt-3 pb-1 slide-up stagger-1">
-        <h1 className="text-h1 font-heading tracking-tight flex items-center gap-2">
-          <div className="w-7 h-7 rounded-lg bg-brand-accent-tint flex items-center justify-center">
-            <Sparkles className="w-4 h-4 text-brand-text" />
-          </div>
-          AI Assistant
+        <h1 className="text-h1 font-heading tracking-tight flex min-w-0 items-center gap-2.5">
+          <RiseLogo plate className="size-9 shrink-0 rounded-[11px]" />
+          {/* The two buttons leave room for one word on a phone. */}
+          <span className="hidden md:inline">AI Assistant</span>
+          <span className="md:hidden">Assistant</span>
         </h1>
         <div className="flex gap-2">
           <Button
@@ -1126,7 +1122,7 @@ function AssistantContent({ initial }: { initial: ServerSnapshot<ConversationDat
       </div>
 
       {/* Messages */}
-      <ScrollArea className="flex-1 p-4">
+      <ScrollArea className="flex-1 min-h-0 p-4">
         {historyLoading ? (
           <div className="flex items-center justify-center py-24">
             <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />
@@ -1150,20 +1146,15 @@ function AssistantContent({ initial }: { initial: ServerSnapshot<ConversationDat
                 I can read and act on all your RISE data.
               </p>
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 w-full max-w-md">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 w-full max-w-md stagger-list">
               {QUICK_PROMPTS.map((p) => (
                 <button
                   key={p.text}
                   type="button"
                   onClick={() => void sendMessage(p.text)}
-                  className="bg-card border-[1.5px] border-border shadow-card card-hover tappable flex items-center gap-3 text-left text-sm px-3 py-3 rounded-2xl min-h-[56px]"
+                  className="bg-card border border-border shadow-card card-hover tappable flex items-center gap-3 text-left text-sm font-medium px-3 py-3 rounded-xl min-h-[60px]"
                 >
-                  <span
-                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
-                    style={{ background: p.tint, color: p.color }}
-                  >
-                    <p.icon className="h-4 w-4" aria-hidden />
-                  </span>
+                  <IconTile icon={p.icon} tone={p.tone} size="md" />
                   <span className="flex-1 leading-snug">{p.text}</span>
                 </button>
               ))}
@@ -1197,22 +1188,8 @@ function AssistantContent({ initial }: { initial: ServerSnapshot<ConversationDat
                   )}
                   {msg.content && msg.role === "assistant" && (
                     <div
-                      className="relative overflow-hidden rounded-2xl rounded-tl-md border-[1.5px] border-border bg-card text-foreground px-4 py-3 max-w-full"
-                      style={{
-                        backgroundImage:
-                          "linear-gradient(180deg, var(--tone-tint) 0, transparent 64px)",
-                        boxShadow:
-                          "0 1px 2px rgba(26,26,46,0.04), 0 10px 28px -16px color-mix(in srgb, var(--tone) 40%, transparent)",
-                      }}
+                      className="rounded-2xl rounded-tl-md border border-border bg-card text-foreground px-4 py-3 max-w-full shadow-card"
                     >
-                      <span
-                        aria-hidden
-                        className="absolute inset-x-0 top-0 h-[3px]"
-                        style={{
-                          background:
-                            "linear-gradient(90deg, var(--tone), color-mix(in srgb, var(--tone) 25%, transparent))",
-                        }}
-                      />
                       <MarkdownMessage content={msg.content} />
                     </div>
                   )}
@@ -1286,7 +1263,7 @@ function AssistantContent({ initial }: { initial: ServerSnapshot<ConversationDat
                     <RiseLogo className="w-4 h-4" />
                   </span>
                   <span
-                    className="flex items-center gap-1 rounded-2xl rounded-tl-md bg-card border-[1.5px] border-border px-4 py-3"
+                    className="flex items-center gap-1 rounded-2xl rounded-tl-md bg-card border border-border shadow-card px-4 py-3.5"
                     role="status"
                     aria-label="RISE is thinking"
                   >
@@ -1307,7 +1284,7 @@ function AssistantContent({ initial }: { initial: ServerSnapshot<ConversationDat
 
       {/* Approval banner */}
       {pendingApproval && (
-        <div className="mx-4 mb-2 p-3 rounded-xl tool-approval-banner space-y-3">
+        <div className="panel-in mx-4 mb-2 p-3.5 rounded-xl tool-approval-banner space-y-3">
           <div className="flex items-start gap-2">
             <AlertTriangle className="w-4 h-4 text-[var(--color-warning)] shrink-0 mt-0.5" />
             <div className="flex-1 min-w-0">
@@ -1336,7 +1313,6 @@ function AssistantContent({ initial }: { initial: ServerSnapshot<ConversationDat
               size="sm"
               onClick={handleApprove}
               disabled={loading}
-              className="bg-primary hover:bg-primary/90"
             >
               Approve
             </Button>
@@ -1355,8 +1331,8 @@ function AssistantContent({ initial }: { initial: ServerSnapshot<ConversationDat
       {/* Input area */}
       <div
         className={cn(
-          "px-3 pt-2 pb-3 md:p-4 border-t border-border transition-all",
-          loading ? "ai-input-active" : "bg-background",
+          "px-3 pt-2 pb-3 md:p-4 border-t border-border transition-all md:border-t-0",
+          loading && "ai-input-active",
         )}
       >
         {/* Audio recorder (inline, above chips) */}
@@ -1397,7 +1373,7 @@ function AssistantContent({ initial }: { initial: ServerSnapshot<ConversationDat
         )}
 
         {/* Input row — one rounded composer: tools left, send right */}
-        <div className="flex items-end gap-1 rounded-3xl bg-card border-[1.5px] border-border shadow-card p-1.5 focus-within:border-[var(--border-brand)] transition-colors">
+        <div className="flex items-end gap-1 rounded-3xl bg-card border border-input shadow-card p-1.5 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/15 transition-[border-color,box-shadow]">
           {/* Hidden file input */}
           <input
             ref={fileInputRef}

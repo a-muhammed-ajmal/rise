@@ -7,6 +7,7 @@ import { AlertTriangle, CheckSquare, Loader2 } from "lucide-react";
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { IconTile } from "@/components/ui/icon-tile";
 import { TaskCard } from "@/components/productivity/task-card";
 
 import { useTodayData } from "@/components/dashboard/today-data-provider";
@@ -113,19 +114,14 @@ export function TasksDashboardSection() {
   return (
     <Card className="home-card tone-tasks slide-up stagger-2" aria-label="Today's tasks">
       <CardHeader className="flex flex-row items-center justify-between gap-3">
-        <CardTitle className="flex items-center gap-2 text-base font-semibold">
-          <div
-            className="flex h-6 w-6 items-center justify-center rounded-md bg-mod-tasks-tint"
-            aria-hidden="true"
-          >
-            <CheckSquare className="h-3.5 w-3.5 text-mod-tasks" aria-hidden="true" />
-          </div>
+        <CardTitle className="flex items-center gap-2.5 text-base font-semibold">
+          <IconTile icon={CheckSquare} tone="tasks" />
           Today&apos;s Tasks
         </CardTitle>
 
         <Link
           href="/productivity"
-          className="inline-flex min-h-11 items-center text-label text-brand-text hover:underline active:opacity-80"
+          className="-my-2 inline-flex min-h-11 items-center text-label font-medium text-brand-text hover:underline active:opacity-80"
         >
           View all
         </Link>

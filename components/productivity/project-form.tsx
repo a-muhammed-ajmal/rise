@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { Pencil } from 'lucide-react'
+import { Pencil, FolderOpen } from "lucide-react"
 import {
   Dialog,
   DialogContent,
@@ -20,8 +20,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { ColorSwatches } from '@/components/ui/color-swatches'
+import { AREA_META } from '@/lib/area-colors'
 import { PROJECT_COLORS, PROJECT_CATEGORIES } from './task-constants'
-import { cn } from '@/lib/utils'
 import {
   isProjectCategory,
   isProjectStatus,
@@ -74,7 +75,7 @@ export function ProjectForm({ open, onOpenChange, initial, onSaved }: ProjectFor
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="md:max-w-sm">
-        <DialogHeader>
+        <DialogHeader icon={FolderOpen} tone="tasks">
           <DialogTitle>{initial ? 'Edit Project' : 'New Project'}</DialogTitle>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -99,8 +100,11 @@ export function ProjectForm({ open, onOpenChange, initial, onSaved }: ProjectFor
                 if (isProjectCategory(value)) setCategory(value)
               }}
             >
-              <SelectTrigger className="h-9 text-sm">
-                <SelectValue />
+              <SelectTrigger>
+                <SelectValue>
+                  <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: AREA_META[category].color }} />
+                  {AREA_META[category].label}
+                </SelectValue>
               </SelectTrigger>
               <SelectContent>
                 {PROJECT_CATEGORIES.map((cat) => (
@@ -117,23 +121,7 @@ export function ProjectForm({ open, onOpenChange, initial, onSaved }: ProjectFor
 
           <div className="space-y-2">
             <Label>Color</Label>
-            <div className="flex gap-2 flex-wrap">
-              {PROJECT_COLORS.map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  aria-label={`Color ${c}`}
-                  onClick={() => setColor(c)}
-                  className={cn(
-                    'w-7 h-7 rounded-full transition-transform',
-                    color === c
-                      ? 'scale-125 ring-2 ring-offset-2 ring-current'
-                      : 'hover:scale-110'
-                  )}
-                  style={{ backgroundColor: c }}
-                />
-              ))}
-            </div>
+            <ColorSwatches colors={PROJECT_COLORS} value={color} onChange={setColor} />
           </div>
 
           <div className="space-y-2">
@@ -155,8 +143,8 @@ export function ProjectForm({ open, onOpenChange, initial, onSaved }: ProjectFor
                 if (isProjectStatus(value)) setStatus(value)
               }}
             >
-              <SelectTrigger className="h-9 text-sm">
-                <SelectValue />
+              <SelectTrigger>
+                <SelectValue className="capitalize" />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="active">Active</SelectItem>

@@ -1,13 +1,26 @@
 'use client'
 
 import { useState, useRef, useEffect, useMemo } from 'react'
-import { createPortal } from 'react-dom'
 import {
-  Check, Trash2, Copy, MoreVertical, Link as LinkIcon,
-  Clock, Bell, Repeat2, Plus, X, Star,
-  ChevronDown, Paperclip, Flag, Tag, Pencil,
-  Download, Loader2,
-} from 'lucide-react'
+  Check,
+  Trash2,
+  Copy,
+  Link as LinkIcon,
+  Clock,
+  Bell,
+  Repeat2,
+  Plus,
+  X,
+  Star,
+  ChevronDown,
+  Paperclip,
+  Flag,
+  Tag,
+  Pencil,
+  Download,
+  Loader2,
+  CheckSquare,
+} from "lucide-react"
 import { ResponsiveModal } from '@/components/ui/responsive-modal'
 import {
   DropdownMenu,
@@ -26,9 +39,13 @@ import {
 } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { IconTile } from '@/components/ui/icon-tile'
 import { Label } from '@/components/ui/label'
+import { RowMenuTrigger } from '@/components/ui/row-menu-trigger'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { DateTimePicker } from './DateTimePicker'
+import { PickerOverlay } from './picker-overlay'
 import { DurationPicker } from './DurationPicker'
 import { RepeatEditor } from './RepeatEditor'
 import { describeRecurrence } from '@/lib/recurrence'
@@ -53,6 +70,13 @@ import {
   type TaskAttachment,
   type ProjectCategory,
 } from '@/lib/types/database'
+
+// The Set time, Repeat, Reminder, Duration, Labels and Attach fields share one look.
+const FIELD_BUTTON =
+  'w-full h-11 flex items-center gap-1.5 px-3 rounded-md border text-xs font-medium transition-colors'
+const FIELD_EMPTY =
+  'border-input bg-card text-muted-foreground hover:border-[var(--border-brand)] hover:text-foreground'
+const FIELD_SET = 'border-brand/50 text-brand-text bg-brand-tint'
 
 /**
  * Safely build a Date from YYYY-MM-DD + HH:MM strings.
@@ -110,7 +134,7 @@ function AttachmentRow({ att, onRemove }: { att: TaskAttachment; onRemove: () =>
   }, [path, att.name])
 
   return (
-    <div className="flex items-center gap-2 p-2 rounded-md bg-muted/50 group">
+    <div className="flex items-center gap-2 p-2 rounded-lg bg-muted/60">
       <Paperclip className="w-3.5 h-3.5 text-muted-foreground shrink-0" aria-hidden="true" />
 
       {openUrl ? (
@@ -137,7 +161,7 @@ function AttachmentRow({ att, onRemove }: { att: TaskAttachment; onRemove: () =>
         <a
           href={downloadUrl}
           download={att.name}
-          className="tap-target flex items-center justify-center shrink-0 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity text-muted-foreground hover:text-brand-text"
+          className="tap-target flex items-center justify-center shrink-0 transition-colors text-muted-foreground hover:text-brand-text"
           aria-label={`Download attachment: ${att.name}`}
         >
           <Download className="w-3.5 h-3.5" aria-hidden="true" />
@@ -148,7 +172,7 @@ function AttachmentRow({ att, onRemove }: { att: TaskAttachment; onRemove: () =>
         type="button"
         aria-label={`Remove attachment: ${att.name}`}
         onClick={onRemove}
-        className="tap-target flex items-center justify-center shrink-0 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity text-muted-foreground hover:text-destructive"
+        className="tap-target flex items-center justify-center shrink-0 transition-colors text-muted-foreground hover:text-destructive"
       >
         <X className="w-3.5 h-3.5" aria-hidden="true" />
       </button>
@@ -572,9 +596,10 @@ export function TaskPopup({ task, projects, defaultProjectId, onClose, onCreate,
         <form onSubmit={handleFormSubmit} className="flex flex-col flex-1 min-h-0">
 
             {/* Header */}
-            <div className="shrink-0 px-4 py-3 border-b">
-              <div className="flex items-center gap-2">
-                <h2 className="text-sm flex-1 font-heading font-semibold">
+            <div className="dialog-header--toned tone-tasks shrink-0 px-4 pt-3 pb-2">
+              <div className="flex min-h-11 items-center gap-1">
+                <IconTile icon={isCreate ? Plus : CheckSquare} tone="tasks" size="md" className="mr-2" />
+                <h2 className="text-base flex-1 font-heading font-semibold">
                   {isCreate ? 'Add new task' : 'Update the task'}
                 </h2>
                 {!isCreate && (
@@ -586,33 +611,31 @@ export function TaskPopup({ task, projects, defaultProjectId, onClose, onCreate,
                         'tap-target shrink-0 transition-colors',
                         liveTask.is_focus
                           ? 'text-[var(--color-warning)]'
-                          : 'text-muted-foreground/30 hover:text-[var(--color-warning)]'
+                          : 'text-muted-foreground/60 hover:text-[var(--color-warning)]'
                       )}
                       aria-label={liveTask.is_focus ? "Remove from today's focus" : "Mark as today's focus"}
                     >
                       <Star className={cn('w-4 h-4', liveTask.is_focus && 'fill-[var(--color-warning)]')} />
                     </button>
                     <DropdownMenu>
-                      <DropdownMenuTrigger className="tap-target shrink-0 rounded-md hover:bg-accent transition-colors">
-                        <MoreVertical className="w-4 h-4" />
-                      </DropdownMenuTrigger>
+                      <RowMenuTrigger label="Task options" />
                       <DropdownMenuContent align="end">
                         <DropdownMenuItem onClick={() => {
                           duplicateTask(liveTask.id)
                           refresh?.()
                           toast.success('Task duplicated')
                         }}>
-                          <Copy className="w-4 h-4 mr-2" /> Duplicate Task
+                          <Copy aria-hidden="true" /> Duplicate Task
                         </DropdownMenuItem>
                         <DropdownMenuItem onClick={handleCopyLink}>
-                          <LinkIcon className="w-4 h-4 mr-2" /> Copy Link
+                          <LinkIcon aria-hidden="true" /> Copy Link
                         </DropdownMenuItem>
                         <DropdownMenuSeparator />
                         <DropdownMenuItem
                           onClick={() => setConfirmDelete(true)}
-                          className="text-destructive focus:text-destructive"
+                          variant="destructive"
                         >
-                          <Trash2 className="w-4 h-4 mr-2" /> Delete Task
+                          <Trash2 aria-hidden="true" /> Delete Task
                         </DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>
@@ -632,7 +655,7 @@ export function TaskPopup({ task, projects, defaultProjectId, onClose, onCreate,
                     onClick={isCompleted ? handleReopen : handleComplete}
                     // A second tap must not reopen a task that is still being completed.
                     disabled={completing}
-                    className="tap-target -m-2.5 mt-0 mr-0.5 shrink-0"
+                    className="tap-target -ml-2.5 -mr-1 shrink-0"
                     aria-label={isCompleted ? 'Reopen task' : 'Mark complete'}
                   >
                     <span className={cn(
@@ -641,7 +664,7 @@ export function TaskPopup({ task, projects, defaultProjectId, onClose, onCreate,
                         ? 'bg-[var(--color-success)] border-[var(--color-success)]'
                         : 'border-muted-foreground/40 hover:border-[var(--color-success)] hover:bg-[var(--color-success)]/10'
                     )}>
-                      {isCompleted && <Check className="w-3.5 h-3.5 text-white" />}
+                      {isCompleted && <Check className="mark-pop w-3.5 h-3.5 text-white" />}
                     </span>
                   </button>
                 )}
@@ -652,7 +675,7 @@ export function TaskPopup({ task, projects, defaultProjectId, onClose, onCreate,
                   onBlur={handleTitleBlur}
                   placeholder="What needs to be done?"
                   autoFocus
-                  className="flex-1 resize-none text-base font-medium border-0 p-0 shadow-none focus-visible:ring-0 min-h-[1.5rem] overflow-hidden"
+                  className="flex-1 resize-none text-base font-medium border-0 bg-transparent dark:bg-transparent p-0 pt-2 shadow-none focus-visible:ring-0 min-h-[2.25rem] overflow-hidden"
                   rows={1}
                 />
               </div>
@@ -677,7 +700,7 @@ export function TaskPopup({ task, projects, defaultProjectId, onClose, onCreate,
 
               {/* Subtasks — no label above, inline box with icon + placeholder */}
               <div className="space-y-1.5">
-                <div className="flex items-center gap-2 px-3 h-11 rounded-md border border-input bg-transparent focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/15 transition-colors shadow-card">
+                <div className="flex items-center gap-2 px-3 h-11 rounded-md border border-input bg-card focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/15 transition-colors">
                   <Plus className="w-4 h-4 text-muted-foreground shrink-0" aria-hidden="true" />
                   <input
                     ref={subtaskRef}
@@ -704,21 +727,21 @@ export function TaskPopup({ task, projects, defaultProjectId, onClose, onCreate,
                 {activeSubtasks.length > 0 && (
                   <div className="space-y-1">
                     {activeSubtasks.map((sub) => (
-                      <div key={sub.id} className="flex items-center gap-2 p-1.5 rounded-md hover:bg-muted/50 group">
+                      <div key={sub.id} className="flex items-center gap-2 px-2 py-2 rounded-lg transition-colors hover:bg-muted/60">
                         <button
                           type="button"
                           onClick={() => toggleSubtask(sub.id)}
                           aria-label={`Mark subtask done: ${sub.title}`}
-                          className="w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 transition-colors border-muted-foreground/40 hover:border-primary"
+                          className="hit-area w-[18px] h-[18px] rounded-full border-2 flex items-center justify-center shrink-0 transition-colors border-muted-foreground/40 hover:border-mod-tasks"
                         />
                         <span className="flex-1 text-xs">{sub.title}</span>
                         <button
                           type="button"
                           onClick={() => removeSubtask(sub.id)}
                           aria-label={`Remove subtask: ${sub.title}`}
-                          className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive transition-all"
+                          className="hit-area text-muted-foreground hover:text-destructive transition-colors"
                         >
-                          <Trash2 className="w-3 h-3" />
+                          <Trash2 className="w-3.5 h-3.5" />
                         </button>
                       </div>
                     ))}
@@ -744,23 +767,23 @@ export function TaskPopup({ task, projects, defaultProjectId, onClose, onCreate,
                     {showCompletedSubtasks && (
                       <div className="space-y-1">
                         {doneSubtaskList.map((sub) => (
-                          <div key={sub.id} className="flex items-center gap-2 p-1.5 rounded-md hover:bg-muted/50 group">
+                          <div key={sub.id} className="flex items-center gap-2 px-2 py-2 rounded-lg transition-colors hover:bg-muted/60">
                             <button
                               type="button"
                               onClick={() => toggleSubtask(sub.id)}
                               aria-label={`Reopen subtask: ${sub.title}`}
-                              className="w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 bg-primary border-primary"
+                              className="hit-area mark-pop w-[18px] h-[18px] rounded-full border-2 flex items-center justify-center shrink-0 bg-[var(--fill-success)] border-[var(--fill-success)] text-white"
                             >
-                              <Check className="w-2.5 h-2.5 text-primary-foreground" />
+                              <Check className="w-3 h-3" />
                             </button>
                             <span className="flex-1 text-xs line-through text-muted-foreground">{sub.title}</span>
                             <button
                               type="button"
                               onClick={() => removeSubtask(sub.id)}
                               aria-label={`Remove subtask: ${sub.title}`}
-                              className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive transition-all"
+                              className="hit-area text-muted-foreground hover:text-destructive transition-colors"
                             >
-                              <Trash2 className="w-3 h-3" />
+                              <Trash2 className="w-3.5 h-3.5" />
                             </button>
                           </div>
                         ))}
@@ -779,7 +802,7 @@ export function TaskPopup({ task, projects, defaultProjectId, onClose, onCreate,
                     if (isTaskPriority(value)) handlePriorityChange(value)
                   }}
                 >
-                  <SelectTrigger className="h-9 text-xs w-full" aria-label="Priority">
+                  <SelectTrigger className="text-xs" aria-label="Priority">
                     <div className="flex items-center gap-1.5">
                       <Flag
                         className={cn('w-3.5 h-3.5 shrink-0', PRIORITY_CONFIG[priority].textClass)}
@@ -788,7 +811,7 @@ export function TaskPopup({ task, projects, defaultProjectId, onClose, onCreate,
                       <span>{priority}</span>
                     </div>
                   </SelectTrigger>
-                  <SelectContent align="start" alignItemWithTrigger={false}>
+                  <SelectContent align="start">
                     {PRIORITY_MAP.map((p) => (
                       <SelectItem key={p.value} value={p.value} className="text-xs">
                         <div className="flex items-center gap-1.5">
@@ -809,10 +832,10 @@ export function TaskPopup({ task, projects, defaultProjectId, onClose, onCreate,
                     type="button"
                     onClick={() => { closeAllPickers(); setShowDatePicker(true) }}
                     className={cn(
-                      'w-full h-9 flex items-center gap-1.5 px-3 rounded-lg border text-xs transition-colors',
+                      FIELD_BUTTON,
                       dueDate
-                        ? 'border-brand/50 text-brand-text bg-brand-tint pr-8'
-                        : 'border-border text-muted-foreground hover:border-ring'
+                        ? cn(FIELD_SET, 'pr-8')
+                        : FIELD_EMPTY
                     )}
                     aria-label={dueDate ? `Change time: ${dueSummary}` : 'Set time'}
                   >
@@ -827,10 +850,10 @@ export function TaskPopup({ task, projects, defaultProjectId, onClose, onCreate,
                     <button
                       type="button"
                       onClick={(e) => { e.stopPropagation(); clearDueDate() }}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-destructive transition-colors"
+                      className="absolute right-0 top-0 z-10 flex h-11 w-8 items-center justify-center text-muted-foreground hover:text-destructive transition-colors"
                       aria-label="Clear time"
                     >
-                      <X className="w-3 h-3" />
+                      <X className="w-3.5 h-3.5" />
                     </button>
                   )}
                 </div>
@@ -844,10 +867,10 @@ export function TaskPopup({ task, projects, defaultProjectId, onClose, onCreate,
                     type="button"
                     onClick={() => { closeAllPickers(); setShowRepeatPicker(true) }}
                     className={cn(
-                      'w-full h-9 flex items-center gap-1.5 px-3 rounded-lg border text-xs transition-colors',
+                      FIELD_BUTTON,
                       repeat !== 'none'
-                        ? 'border-brand/50 text-brand-text bg-brand-tint pr-7'
-                        : 'border-border text-muted-foreground hover:border-ring'
+                        ? cn(FIELD_SET, 'pr-7')
+                        : FIELD_EMPTY
                     )}
                     aria-label={repeat !== 'none' ? `Repeat: ${describeRecurrence(repeat)}` : 'Set repeat'}
                   >
@@ -860,10 +883,10 @@ export function TaskPopup({ task, projects, defaultProjectId, onClose, onCreate,
                     <button
                       type="button"
                       onClick={() => handleRepeatChange('none')}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-destructive transition-colors z-10"
+                      className="absolute right-0 top-0 z-10 flex h-11 w-8 items-center justify-center text-muted-foreground hover:text-destructive transition-colors"
                       aria-label="Clear repeat"
                     >
-                      <X className="w-3 h-3" />
+                      <X className="w-3.5 h-3.5" />
                     </button>
                   )}
                 </div>
@@ -874,10 +897,10 @@ export function TaskPopup({ task, projects, defaultProjectId, onClose, onCreate,
                     type="button"
                     onClick={() => { closeAllPickers(); setShowReminderPicker(true) }}
                     className={cn(
-                      'w-full h-9 flex items-center gap-1.5 px-3 rounded-lg border text-xs transition-colors',
+                      FIELD_BUTTON,
                       reminderDate
-                        ? 'border-brand/50 text-brand-text bg-brand-tint pr-8'
-                        : 'border-border text-muted-foreground hover:border-ring'
+                        ? cn(FIELD_SET, 'pr-8')
+                        : FIELD_EMPTY
                     )}
                     aria-label={reminderDate ? `Change reminder: ${reminderSummary}` : 'Set reminder'}
                   >
@@ -890,10 +913,10 @@ export function TaskPopup({ task, projects, defaultProjectId, onClose, onCreate,
                     <button
                       type="button"
                       onClick={(e) => { e.stopPropagation(); clearReminder() }}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-destructive transition-colors"
+                      className="absolute right-0 top-0 z-10 flex h-11 w-8 items-center justify-center text-muted-foreground hover:text-destructive transition-colors"
                       aria-label="Clear reminder"
                     >
-                      <X className="w-3 h-3" />
+                      <X className="w-3.5 h-3.5" />
                     </button>
                   )}
                 </div>
@@ -904,10 +927,10 @@ export function TaskPopup({ task, projects, defaultProjectId, onClose, onCreate,
                     type="button"
                     onClick={() => { closeAllPickers(); setShowDurationPicker(true) }}
                     className={cn(
-                      'w-full h-9 flex items-center gap-1.5 px-3 rounded-lg border text-xs transition-colors',
+                      FIELD_BUTTON,
                       estimatedMinutes
-                        ? 'border-brand/50 text-brand-text bg-brand-tint pr-8'
-                        : 'border-border text-muted-foreground hover:border-ring'
+                        ? cn(FIELD_SET, 'pr-8')
+                        : FIELD_EMPTY
                     )}
                     aria-label={estimatedMinutes ? `Change duration: ${durationLabel()}` : 'Set duration'}
                   >
@@ -918,10 +941,10 @@ export function TaskPopup({ task, projects, defaultProjectId, onClose, onCreate,
                     <button
                       type="button"
                       onClick={(e) => { e.stopPropagation(); handleDurationChange(0) }}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-destructive transition-colors"
+                      className="absolute right-0 top-0 z-10 flex h-11 w-8 items-center justify-center text-muted-foreground hover:text-destructive transition-colors"
                       aria-label="Clear duration"
                     >
-                      <X className="w-3 h-3" />
+                      <X className="w-3.5 h-3.5" />
                     </button>
                   )}
                 </div>
@@ -938,7 +961,7 @@ export function TaskPopup({ task, projects, defaultProjectId, onClose, onCreate,
                       if (isProjectCategory(value)) handleAreaChange(value)
                     }}
                   >
-                    <SelectTrigger className="h-9 w-full text-xs">
+                    <SelectTrigger className="text-xs">
                       <div className="flex items-center gap-1.5 min-w-0">
                         {(() => {
                           const cat = PROJECT_CATEGORIES.find((c) => c.value === area)
@@ -951,7 +974,7 @@ export function TaskPopup({ task, projects, defaultProjectId, onClose, onCreate,
                         })()}
                       </div>
                     </SelectTrigger>
-                    <SelectContent alignItemWithTrigger={false}>
+                    <SelectContent>
                       {PROJECT_CATEGORIES.map((cat) => (
                         <SelectItem key={cat.value} value={cat.value} className="text-xs">
                           <div className="flex items-center gap-1.5">
@@ -966,12 +989,9 @@ export function TaskPopup({ task, projects, defaultProjectId, onClose, onCreate,
 
                 {/* Project — filtered to selected area */}
                 <div className="space-y-1.5">
-                  <Label className="text-xs text-muted-foreground">
-                    <Tag className="w-3.5 h-3.5 inline mr-1" aria-hidden="true" />
-                    Project
-                  </Label>
+                  <Label className="text-xs text-muted-foreground">Project</Label>
                   <Select value={projectId || 'none'} onValueChange={handleProjectChange}>
-                    <SelectTrigger className="h-9 w-full text-xs">
+                    <SelectTrigger className="text-xs">
                       {(() => {
                         const proj = projects.find((p) => p.id === projectId)
                         return proj ? (
@@ -982,7 +1002,7 @@ export function TaskPopup({ task, projects, defaultProjectId, onClose, onCreate,
                         ) : <span className="text-muted-foreground/60">Inbox</span>
                       })()}
                     </SelectTrigger>
-                    <SelectContent alignItemWithTrigger={false}>
+                    <SelectContent>
                       <SelectItem value="none" className="text-xs">Inbox</SelectItem>
                       {filteredProjects.map((p) => (
                         <SelectItem key={p.id} value={p.id} className="text-xs">
@@ -1006,10 +1026,10 @@ export function TaskPopup({ task, projects, defaultProjectId, onClose, onCreate,
                   }}>
                     <DropdownMenuTrigger
                       className={cn(
-                        'flex-1 h-9 flex items-center gap-1.5 px-3 rounded-lg border text-xs transition-colors',
+                        FIELD_BUTTON, 'flex-1',
                         labels.length > 0
-                          ? 'border-brand/50 text-brand-text bg-brand-tint'
-                          : 'border-border text-muted-foreground hover:border-ring'
+                          ? FIELD_SET
+                          : FIELD_EMPTY
                       )}
                       aria-label="Labels"
                     >
@@ -1073,10 +1093,10 @@ export function TaskPopup({ task, projects, defaultProjectId, onClose, onCreate,
                   {/* Attachment button */}
                   <label
                     className={cn(
-                      'flex items-center gap-1.5 px-3 h-9 rounded-lg border text-xs cursor-pointer transition-colors',
+                      FIELD_BUTTON, 'w-auto cursor-pointer',
                       attachments.length > 0
-                        ? 'border-brand/50 text-brand-text bg-brand-tint'
-                        : 'border-border text-muted-foreground hover:border-ring'
+                        ? FIELD_SET
+                        : FIELD_EMPTY
                     )}
                     aria-label="Attach file"
                   >
@@ -1125,97 +1145,68 @@ export function TaskPopup({ task, projects, defaultProjectId, onClose, onCreate,
             </div>
 
             {/* Footer */}
-            <div className="shrink-0 px-4 py-3 border-t flex items-center justify-between">
-              <button
-                type="button"
-                onClick={onClose}
-                className="min-h-[44px] px-3 text-xs rounded-md hover:bg-accent transition-colors text-muted-foreground"
-              >
+            <div className="shrink-0 px-4 py-3 border-t bg-muted/40 flex items-center justify-between gap-2">
+              <Button type="button" variant="ghost" onClick={onClose}>
                 Close
-              </button>
+              </Button>
               {isCreate ? (
-                <button
-                  type="submit"
-                  disabled={saving || !title.trim()}
-                  className="min-h-[44px] px-4 text-xs rounded-md font-semibold bg-brand-action text-white hover:bg-brand-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                >
+                <Button type="submit" className="min-w-28" disabled={saving || !title.trim()}>
                   {saving ? 'Adding…' : 'Add task'}
-                </button>
+                </Button>
               ) : (
-                <button
-                  type="button"
-                  onClick={handleSave}
-                  disabled={saving || !title.trim()}
-                  className="min-h-[44px] px-4 text-xs rounded-md font-semibold bg-brand-action text-white hover:bg-brand-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                >
+                <Button type="button" className="min-w-28" onClick={handleSave} disabled={saving || !title.trim()}>
                   {saving ? 'Saving…' : 'Save'}
-                </button>
+                </Button>
               )}
             </div>
           </form>
       </ResponsiveModal>
 
       {/* DateTimePicker overlay — due date/time — portalled above the modal */}
-      {showDatePicker && createPortal(
-        <>
-          <div className="fixed inset-0 z-[200] bg-black/20" onClick={() => setShowDatePicker(false)} />
-          <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[201]">
-            <DateTimePicker
-              initialDate={dueDate ? parseSafeDate(dueDate, dueTime) : new Date()}
-              hasInitialTime={!!dueTime && dueTime !== '00:00'}
-              onSave={(d, hasTime) => { handleDateChange(d, hasTime); setShowDatePicker(false) }}
-              onCancel={() => setShowDatePicker(false)}
-            />
-          </div>
-        </>,
-        document.body
+      {showDatePicker && (
+        <PickerOverlay onClose={() => setShowDatePicker(false)}>
+          <DateTimePicker
+            initialDate={dueDate ? parseSafeDate(dueDate, dueTime) : new Date()}
+            hasInitialTime={!!dueTime && dueTime !== '00:00'}
+            onSave={(d, hasTime) => { handleDateChange(d, hasTime); setShowDatePicker(false) }}
+            onCancel={() => setShowDatePicker(false)}
+          />
+        </PickerOverlay>
       )}
 
       {/* DateTimePicker overlay — reminder — portalled above the modal */}
-      {showReminderPicker && createPortal(
-        <>
-          <div className="fixed inset-0 z-[200] bg-black/20" onClick={() => setShowReminderPicker(false)} />
-          <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[201]">
-            <DateTimePicker
-              initialDate={reminderDate ? parseSafeDate(reminderDate, reminderTime) : new Date()}
-              hasInitialTime={!!reminderTime && reminderTime !== '00:00'}
-              onSave={(d, hasTime) => { handleReminderChange(d, hasTime); setShowReminderPicker(false) }}
-              onCancel={() => setShowReminderPicker(false)}
-            />
-          </div>
-        </>,
-        document.body
+      {showReminderPicker && (
+        <PickerOverlay onClose={() => setShowReminderPicker(false)}>
+          <DateTimePicker
+            initialDate={reminderDate ? parseSafeDate(reminderDate, reminderTime) : new Date()}
+            hasInitialTime={!!reminderTime && reminderTime !== '00:00'}
+            onSave={(d, hasTime) => { handleReminderChange(d, hasTime); setShowReminderPicker(false) }}
+            onCancel={() => setShowReminderPicker(false)}
+          />
+        </PickerOverlay>
       )}
 
       {/* DurationPicker overlay — portalled above the modal */}
-      {showDurationPicker && createPortal(
-        <>
-          <div className="fixed inset-0 z-[200] bg-black/20" onClick={() => setShowDurationPicker(false)} />
-          <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[201]">
-            <DurationPicker
-              value={parseInt(estimatedMinutes, 10) || 0}
-              onChange={handleDurationChange}
-              onClose={() => setShowDurationPicker(false)}
-            />
-          </div>
-        </>,
-        document.body
+      {showDurationPicker && (
+        <PickerOverlay onClose={() => setShowDurationPicker(false)}>
+          <DurationPicker
+            value={parseInt(estimatedMinutes, 10) || 0}
+            onChange={handleDurationChange}
+            onClose={() => setShowDurationPicker(false)}
+          />
+        </PickerOverlay>
       )}
 
       {/* RepeatEditor overlay — portalled above the modal */}
-      {showRepeatPicker && createPortal(
-        <>
-          <div className="fixed inset-0 z-[200] bg-black/20" onClick={() => setShowRepeatPicker(false)} />
-          <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[201]">
-            <RepeatEditor
-              value={repeat !== 'none' ? repeat : null}
-              dueDate={dueDate || null}
-              onChange={(v) => { handleRepeatChange(v ?? 'none'); setShowRepeatPicker(false) }}
-              onClose={() => setShowRepeatPicker(false)}
-            />
-          </div>
-        </>,
-        document.body
+      {showRepeatPicker && (
+        <PickerOverlay onClose={() => setShowRepeatPicker(false)}>
+          <RepeatEditor
+            value={repeat !== 'none' ? repeat : null}
+            dueDate={dueDate || null}
+            onChange={(v) => { handleRepeatChange(v ?? 'none'); setShowRepeatPicker(false) }}
+            onClose={() => setShowRepeatPicker(false)}
+          />
+        </PickerOverlay>
       )}
 
       {/* Delete confirmation — edit mode only */}
@@ -1224,7 +1215,7 @@ export function TaskPopup({ task, projects, defaultProjectId, onClose, onCreate,
           open={confirmDelete}
           onOpenChange={setConfirmDelete}
           title="Delete task?"
-          description={`"${liveTask.title}" will be permanently deleted.`}
+          description={`"${liveTask.title}" will move to the recycle bin and can be restored.`}
           confirmLabel="Delete"
           onConfirm={() => {
             deleteTask(liveTask.id)

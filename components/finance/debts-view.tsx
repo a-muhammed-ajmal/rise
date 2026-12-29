@@ -129,14 +129,14 @@ export function DebtsView({
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
                     <DropdownMenuItem onClick={() => onRepay(debt)}>
-                      <CheckCircle2 className="mr-2 size-4" aria-hidden="true" /> Record repayment
+                      <CheckCircle2 aria-hidden="true" /> Record repayment
                     </DropdownMenuItem>
                     <DropdownMenuItem onClick={() => onEdit(debt)}>
-                      <Pencil className="mr-2 size-4" aria-hidden="true" /> Edit
+                      <Pencil aria-hidden="true" /> Edit
                     </DropdownMenuItem>
                     <DropdownMenuSeparator />
-                    <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={() => onDelete(debt.id)}>
-                      <Trash2 className="mr-2 size-4" aria-hidden="true" /> Delete
+                    <DropdownMenuItem variant="destructive" onClick={() => onDelete(debt.id)}>
+                      <Trash2 aria-hidden="true" /> Delete
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>

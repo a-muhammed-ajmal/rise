@@ -1,6 +1,6 @@
 import { createClient } from "@/lib/supabase/server"
 import { format, subDays, subMonths, startOfMonth, endOfMonth, parseISO } from "date-fns"
-import { DollarSign, Heart, Target, CheckSquare, Users, BookOpen } from "lucide-react"
+import { BarChart2, DollarSign, Heart, Target, CheckSquare, Users, BookOpen } from "lucide-react"
 import Link from "next/link"
 import { FinanceCharts } from "@/components/analytics/finance-charts"
 import { WellnessCharts } from "@/components/analytics/wellness-charts"
@@ -12,6 +12,7 @@ import { KnowledgeCharts } from "@/components/analytics/knowledge-charts"
 import type { Transaction, Budget, Habit, HabitLog, JournalEntry, FocusSession, Goal, Task, Contact, Interaction, Note } from "@/lib/types/database"
 import { spentInRange, standingBudgets } from "@/lib/finance/budgets"
 import { dubaiDayStart, toDubaiISODate, todayISO } from "@/lib/format"
+import { IconTile } from "@/components/ui/icon-tile"
 
 type AnalyticsTransaction = Pick<Transaction, "type" | "amount" | "category" | "date">
 type AnalyticsBudget = Pick<Budget, "category" | "amount" | "period_start" | "created_at">
@@ -356,18 +357,19 @@ export default async function AnalyticsPage() {
   return (
     <div className="p-3 md:p-5 space-y-8 max-w-6xl">
       {/* Page header */}
-      <div className="slide-up stagger-1">
-        <h1 className="text-h1 font-heading tracking-tight">Analytics</h1>
-        <p className="text-sm text-muted-foreground mt-1">Your RISE data at a glance</p>
+      <div className="flex items-center gap-2.5 slide-up stagger-1">
+        <IconTile icon={BarChart2} tone="info" size="md" />
+        <div className="min-w-0">
+          <h1 className="text-h1 font-heading tracking-tight">Analytics</h1>
+          <p className="text-sm text-muted-foreground">Your RISE data at a glance</p>
+        </div>
       </div>
 
       {/* Finance section */}
       <section className="module-tone tone-finance space-y-4 slide-up stagger-2">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <div className="w-7 h-7 rounded-lg bg-mod-finance-tint flex items-center justify-center">
-              <DollarSign className="w-4 h-4 text-mod-finance" />
-            </div>
+            <IconTile icon={DollarSign} tone="finance" />
             <h2 className="text-base font-semibold">Finance</h2>
           </div>
           <Link href="/finance" className="text-xs text-muted-foreground hover:text-foreground transition-colors">
@@ -381,9 +383,7 @@ export default async function AnalyticsPage() {
       <section className="module-tone tone-wellness space-y-4 slide-up stagger-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <div className="w-7 h-7 rounded-lg bg-mod-wellness-tint flex items-center justify-center">
-              <Heart className="w-4 h-4 text-mod-wellness" />
-            </div>
+            <IconTile icon={Heart} tone="wellness" />
             <h2 className="text-base font-semibold">Wellness</h2>
           </div>
           <Link href="/wellness" className="text-xs text-muted-foreground hover:text-foreground transition-colors">
@@ -397,9 +397,7 @@ export default async function AnalyticsPage() {
       <section className="module-tone tone-goals space-y-4 slide-up stagger-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <div className="w-7 h-7 rounded-lg bg-mod-goals-tint flex items-center justify-center">
-              <Target className="w-4 h-4 text-mod-goals" />
-            </div>
+            <IconTile icon={Target} tone="goals" />
             <h2 className="text-base font-semibold">Goals</h2>
           </div>
           <Link href="/goals" className="text-xs text-muted-foreground hover:text-foreground transition-colors">
@@ -413,9 +411,7 @@ export default async function AnalyticsPage() {
       <section className="module-tone tone-tasks space-y-4 slide-up stagger-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <div className="w-7 h-7 rounded-lg bg-mod-tasks-tint flex items-center justify-center">
-              <CheckSquare className="w-4 h-4 text-mod-tasks" />
-            </div>
+            <IconTile icon={CheckSquare} tone="tasks" />
             <h2 className="text-base font-semibold">Productivity</h2>
           </div>
           <Link href="/productivity" className="text-xs text-muted-foreground hover:text-foreground transition-colors">
@@ -429,9 +425,7 @@ export default async function AnalyticsPage() {
       <section className="module-tone tone-crm space-y-4 slide-up stagger-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <div className="w-7 h-7 rounded-lg bg-mod-crm-tint flex items-center justify-center">
-              <Users className="w-4 h-4 text-mod-crm" />
-            </div>
+            <IconTile icon={Users} tone="crm" />
             <h2 className="text-base font-semibold">CRM</h2>
           </div>
           <Link href="/crm" className="text-xs text-muted-foreground hover:text-foreground transition-colors">
@@ -445,9 +439,7 @@ export default async function AnalyticsPage() {
       <section className="module-tone tone-knowledge space-y-4 slide-up stagger-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <div className="w-7 h-7 rounded-lg bg-mod-knowledge-tint flex items-center justify-center">
-              <BookOpen className="w-4 h-4 text-mod-knowledge" />
-            </div>
+            <IconTile icon={BookOpen} tone="knowledge" />
             <h2 className="text-base font-semibold">Knowledge</h2>
           </div>
           <Link href="/knowledge" className="text-xs text-muted-foreground hover:text-foreground transition-colors">

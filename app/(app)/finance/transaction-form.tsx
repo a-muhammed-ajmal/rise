@@ -1,5 +1,6 @@
 "use client";
 
+import { ArrowDownLeft, ArrowUpRight } from "lucide-react";
 import { useState, useEffect, useId } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { currentUserId } from "@/lib/supabase/current-user";
@@ -439,10 +440,11 @@ export function TransactionForm({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto md:max-w-md">
-        <DialogHeader>
-          <DialogTitle
-            className={isIncome ? "text-[var(--color-success)]" : "text-[var(--color-danger)]"}
-          >
+        <DialogHeader
+          icon={isIncome ? ArrowDownLeft : ArrowUpRight}
+          tone={isIncome ? "success" : "danger"}
+        >
+          <DialogTitle>
             {initial
               ? "Edit Transaction"
               : type === "income"

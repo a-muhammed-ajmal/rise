@@ -163,11 +163,11 @@ export function ActivityView({
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
                           <DropdownMenuItem onClick={() => onEdit(txn)}>
-                            <Pencil className="mr-2 size-4" aria-hidden="true" /> Edit
+                            <Pencil aria-hidden="true" /> Edit
                           </DropdownMenuItem>
                           <DropdownMenuSeparator />
-                          <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={() => onDelete(txn.id)}>
-                            <Trash2 className="mr-2 size-4" aria-hidden="true" /> Delete
+                          <DropdownMenuItem variant="destructive" onClick={() => onDelete(txn.id)}>
+                            <Trash2 aria-hidden="true" /> Delete
                           </DropdownMenuItem>
                         </DropdownMenuContent>
                       </DropdownMenu>

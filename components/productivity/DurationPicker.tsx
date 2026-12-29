@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { ChevronUp, ChevronDown } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 
 interface DurationPickerProps {
   value: number // total minutes
@@ -47,13 +48,13 @@ export function DurationPicker({ value, onChange, onClose }: DurationPickerProps
       role="dialog"
       aria-modal="true"
       aria-label="Set duration"
-      className="bg-popover rounded-2xl shadow-popup ring-1 ring-foreground/10 w-64 overflow-hidden"
+      className="w-[calc(100vw-2rem)] max-w-72 overflow-hidden rounded-2xl border border-border bg-popover text-popover-foreground"
       onKeyDown={(e) => { if (e.key === 'Escape') onClose() }}
     >
       {/* Header band — matches DateTimePicker style exactly */}
-      <div className="bg-brand-action text-white px-4 py-4">
-        <p className="text-xs text-white/70 font-medium uppercase tracking-wide">Duration</p>
-        <p className="text-3xl font-semibold mt-0.5">{headerLabel}</p>
+      <div className="border-b border-border bg-[var(--brand-tint)] px-5 pt-4 pb-3">
+        <p className="text-xs font-medium text-muted-foreground">Duration</p>
+        <p className="mt-0.5 text-2xl font-semibold text-foreground">{headerLabel}</p>
       </div>
 
       {/* Hour / minute spinners */}
@@ -63,10 +64,10 @@ export function DurationPicker({ value, onChange, onClose }: DurationPickerProps
           <button
             type="button"
             onClick={() => adjustHours(1)}
-            className="w-8 h-8 flex items-center justify-center rounded-md hover:bg-accent transition-colors"
+            className="w-11 h-11 flex items-center justify-center rounded-full border border-border text-muted-foreground hover:bg-accent hover:text-accent-foreground active:scale-95 transition-[color,background-color,transform]"
             aria-label="Increase hours"
           >
-            <ChevronUp className="w-4 h-4" />
+            <ChevronUp className="w-5 h-5" />
           </button>
           <span className="text-3xl font-semibold tabular-nums w-12 text-center">
             {hours.toString().padStart(2, '0')}
@@ -74,25 +75,25 @@ export function DurationPicker({ value, onChange, onClose }: DurationPickerProps
           <button
             type="button"
             onClick={() => adjustHours(-1)}
-            className="w-8 h-8 flex items-center justify-center rounded-md hover:bg-accent transition-colors"
+            className="w-11 h-11 flex items-center justify-center rounded-full border border-border text-muted-foreground hover:bg-accent hover:text-accent-foreground active:scale-95 transition-[color,background-color,transform]"
             aria-label="Decrease hours"
           >
-            <ChevronDown className="w-4 h-4" />
+            <ChevronDown className="w-5 h-5" />
           </button>
           <span className="text-xs text-muted-foreground font-medium mt-0.5">hours</span>
         </div>
 
-        <span className="text-2xl font-semibold text-muted-foreground mt-6">:</span>
+        <span className="text-2xl font-semibold text-muted-foreground mt-13">:</span>
 
         {/* Minutes */}
         <div className="flex flex-col items-center gap-1.5">
           <button
             type="button"
             onClick={() => adjustMinutes(1)}
-            className="w-8 h-8 flex items-center justify-center rounded-md hover:bg-accent transition-colors"
+            className="w-11 h-11 flex items-center justify-center rounded-full border border-border text-muted-foreground hover:bg-accent hover:text-accent-foreground active:scale-95 transition-[color,background-color,transform]"
             aria-label="Increase minutes"
           >
-            <ChevronUp className="w-4 h-4" />
+            <ChevronUp className="w-5 h-5" />
           </button>
           <span className="text-3xl font-semibold tabular-nums w-12 text-center">
             {minutes.toString().padStart(2, '0')}
@@ -100,31 +101,23 @@ export function DurationPicker({ value, onChange, onClose }: DurationPickerProps
           <button
             type="button"
             onClick={() => adjustMinutes(-1)}
-            className="w-8 h-8 flex items-center justify-center rounded-md hover:bg-accent transition-colors"
+            className="w-11 h-11 flex items-center justify-center rounded-full border border-border text-muted-foreground hover:bg-accent hover:text-accent-foreground active:scale-95 transition-[color,background-color,transform]"
             aria-label="Decrease minutes"
           >
-            <ChevronDown className="w-4 h-4" />
+            <ChevronDown className="w-5 h-5" />
           </button>
           <span className="text-xs text-muted-foreground font-medium mt-0.5">minutes</span>
         </div>
       </div>
 
       {/* Footer — matches DateTimePicker footer exactly */}
-      <div className="flex justify-end gap-4 px-4 py-3">
-        <button
-          type="button"
-          onClick={onClose}
-          className="text-xs font-semibold uppercase tracking-wide text-brand-text"
-        >
+      <div className="grid grid-cols-2 gap-2 border-t border-border bg-muted/40 px-4 py-3">
+        <Button type="button" variant="outline" onClick={onClose}>
           Cancel
-        </button>
-        <button
-          type="button"
-          onClick={handleSave}
-          className="text-xs font-semibold uppercase tracking-wide text-brand-text"
-        >
+        </Button>
+        <Button type="button" onClick={handleSave}>
           Save
-        </button>
+        </Button>
       </div>
     </div>
   )

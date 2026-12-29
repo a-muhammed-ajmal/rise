@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
 import { format } from "date-fns";
 import {
   Bell,
@@ -43,6 +42,7 @@ import type { NextTask, RestoreEntry } from "@/lib/tasks/completion";
 import { cn } from "@/lib/utils";
 import type { Project, Task } from "@/lib/types/database";
 import { DateTimePicker } from "./DateTimePicker";
+import { PickerOverlay } from "./picker-overlay";
 import { PRIORITY_CONFIG, PRIORITY_MAP } from "./task-constants";
 
 const PRIORITY_NAMES: Record<Task["priority"], string> = {
@@ -271,7 +271,7 @@ export function TaskToolbar({
           "md:left-1/2 md:right-auto md:bottom-6 md:-translate-x-1/2",
           "flex flex-col gap-1 p-1.5 rounded-2xl",
           "bg-card border border-border shadow-popup",
-          "animate-in slide-in-from-bottom-4 duration-200",
+          "picker-in",
         )}
       >
         <div className="flex items-center gap-1">
@@ -475,35 +475,27 @@ export function TaskToolbar({
         </div>
       </div>
 
-      {picker &&
-        createPortal(
-          <>
-            <div
-              className="fixed inset-0 z-[200] bg-black/20"
-              onClick={() => setPicker(null)}
-            />
-            <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[201]">
-              <DateTimePicker
-                mode={picker === "date" ? "date" : "datetime"}
-                // Local midnight of the Dubai day: the picker reads local parts.
-                initialDate={
-                  new Date(
-                    `${addDaysISO(today, 1)}T${DEFAULT_REMINDER_TIME}:00`,
-                  )
-                }
-                hasInitialTime={picker === "reminder"}
-                minDate={
-                  picker === "reminder"
-                    ? new Date(`${today}T00:00:00`)
-                    : undefined
-                }
-                onSave={handlePicked}
-                onCancel={() => setPicker(null)}
-              />
-            </div>
-          </>,
-          document.body,
-        )}
+      {picker && (
+        <PickerOverlay onClose={() => setPicker(null)}>
+          <DateTimePicker
+            mode={picker === "date" ? "date" : "datetime"}
+            // Local midnight of the Dubai day: the picker reads local parts.
+            initialDate={
+              new Date(
+                `${addDaysISO(today, 1)}T${DEFAULT_REMINDER_TIME}:00`,
+              )
+            }
+            hasInitialTime={picker === "reminder"}
+            minDate={
+              picker === "reminder"
+                ? new Date(`${today}T00:00:00`)
+                : undefined
+            }
+            onSave={handlePicked}
+            onCancel={() => setPicker(null)}
+          />
+        </PickerOverlay>
+      )}
 
       <ConfirmDialog
         open={confirmDelete}

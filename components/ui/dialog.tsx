@@ -5,6 +5,7 @@ import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
+import { IconTile, TONE_CLASS, type Tone } from "@/components/ui/icon-tile"
 import { XIcon } from "lucide-react"
 
 function Dialog({ ...props }: DialogPrimitive.Root.Props) {
@@ -31,7 +32,7 @@ function DialogOverlay({
     <DialogPrimitive.Backdrop
       data-slot="dialog-overlay"
       className={cn(
-        "fixed inset-0 isolate z-50 bg-[var(--surface-overlay)] duration-100 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
+        "overlay-motion fixed inset-0 isolate z-50 bg-[var(--surface-overlay)] supports-backdrop-filter:backdrop-blur-sm",
         className
       )}
       {...props}
@@ -53,7 +54,8 @@ function DialogContent({
       <DialogPrimitive.Popup
         data-slot="dialog-content"
         className={cn(
-          "fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl border-[1.5px] border-border bg-popover p-4 text-sm text-popover-foreground shadow-popup duration-100 outline-none md:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+          // --popup-pad is shared with the header and footer, which run edge to edge.
+          "dialog-motion fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-1.5rem)] -translate-x-1/2 -translate-y-1/2 gap-4 overflow-x-hidden rounded-2xl border border-border bg-popover p-(--popup-pad) text-sm text-popover-foreground shadow-popup outline-none [--popup-pad:--spacing(4)] md:max-w-sm md:[--popup-pad:--spacing(5)]",
           className
         )}
         {...props}
@@ -65,7 +67,7 @@ function DialogContent({
             render={
               <Button
                 variant="ghost"
-                className="absolute top-2 right-2"
+                className="absolute top-3 right-3 z-10 rounded-full"
                 size="icon-sm"
               />
             }
@@ -80,13 +82,48 @@ function DialogContent({
   )
 }
 
-function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
+/**
+ * Pass `icon` and `tone` to open the dialog with its module's icon on a soft
+ * wash of the module's colour, or `media` for a picture in the icon's place.
+ * Without them it is a plain title block.
+ */
+function DialogHeader({
+  className,
+  icon,
+  media,
+  tone = "brand",
+  children,
+  ...props
+}: React.ComponentProps<"div"> & {
+  icon?: React.ElementType
+  media?: React.ReactNode
+  tone?: Tone
+}) {
+  if (!icon && !media) {
+    return (
+      <div
+        data-slot="dialog-header"
+        className={cn("flex flex-col gap-2 pr-10", className)}
+        {...props}
+      >
+        {children}
+      </div>
+    )
+  }
+
   return (
     <div
       data-slot="dialog-header"
-      className={cn("flex flex-col gap-2", className)}
+      className={cn(
+        "dialog-header--toned -mx-(--popup-pad) -mt-(--popup-pad) flex min-h-17 items-center gap-3 px-(--popup-pad) pt-4 pr-15 pb-2",
+        TONE_CLASS[tone],
+        className
+      )}
       {...props}
-    />
+    >
+      {icon ? <IconTile icon={icon} tone={tone} size="md" /> : media}
+      <div className="flex min-w-0 flex-col gap-1">{children}</div>
+    </div>
   )
 }
 
@@ -102,7 +139,7 @@ function DialogFooter({
     <div
       data-slot="dialog-footer"
       className={cn(
-        "-mx-4 -mb-4 flex flex-col-reverse gap-2 rounded-b-xl border-t bg-muted/50 p-4 md:flex-row md:justify-end",
+        "-mx-(--popup-pad) -mb-(--popup-pad) flex flex-col-reverse gap-2 rounded-b-2xl border-t bg-muted/40 p-(--popup-pad) md:flex-row md:justify-end",
         className
       )}
       {...props}
@@ -122,7 +159,7 @@ function DialogTitle({ className, ...props }: DialogPrimitive.Title.Props) {
     <DialogPrimitive.Title
       data-slot="dialog-title"
       className={cn(
-        "font-heading text-base leading-none font-semibold",
+        "font-heading text-base leading-tight font-semibold",
         className
       )}
       {...props}

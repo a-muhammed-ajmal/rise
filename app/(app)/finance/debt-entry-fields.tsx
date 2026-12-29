@@ -1,5 +1,6 @@
 "use client";
 
+import { HandCoins } from "lucide-react";
 import { useId, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { currentUserId } from "@/lib/supabase/current-user";
@@ -532,7 +533,7 @@ export function EditDebtDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto md:max-w-md">
-        <DialogHeader className="gap-1 pr-8">
+        <DialogHeader icon={HandCoins} tone="finance">
           <DialogTitle>Edit debt</DialogTitle>
           <DialogDescription className="text-xs">Change who, how much or when it is due.</DialogDescription>
         </DialogHeader>

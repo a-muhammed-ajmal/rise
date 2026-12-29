@@ -48,6 +48,7 @@ import { needsAttention } from "@/lib/finance/attention";
 import { isOpenDebt, sortByDueDate } from "@/lib/finance/debts";
 import { Input } from "@/components/ui/input";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { Fab } from "@/components/ui/fab";
 import { ChevronLeft, Loader2, Pencil, Plus, Trash2, Wallet } from "lucide-react";
 import {
   startOfMonth,
@@ -713,14 +714,12 @@ export function FinanceView({ initial }: { initial: FinanceInitial }) {
       </Tabs>
 
       {/* Add button — Expense | Income | Transfer | Debt, expense first */}
-      <button
-        type="button"
+      <Fab
+        label="Add expense, income, transfer or debt"
+        tone="finance"
+        desktop
         onClick={() => openEntry("expense")}
-        className="finance-fab fixed bottom-20 right-4 z-40 flex h-14 w-14 items-center justify-center rounded-full transition-all active:scale-95 md:bottom-6 md:right-6"
-        aria-label="Add expense, income, transfer or debt"
-      >
-        <Plus className="h-6 w-6" aria-hidden="true" />
-      </button>
+      />
 
       {/* Dialogs */}
       <AddEntryDialog

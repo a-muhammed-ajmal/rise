@@ -39,13 +39,14 @@
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
-  /* Radii — fixed scale: 4 / 8 / 12 / 16 (buttons / inputs / cards / panels) */
-  --radius-sm: 4px;
-  --radius-md: 8px;
-  --radius-lg: 12px;
-  --radius-xl: 16px;
-  --radius-2xl: 20px;
-  --radius-3xl: 24px;
+  /* Radii — fixed scale: 6 / 10 / 14 / 18 / 22 (small marks / buttons and
+     inputs / cards and menus / panels / dialogs and sheets) */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 18px;
+  --radius-2xl: 22px;
+  --radius-3xl: 26px;
   --radius-4xl: 9999px;
 
   /* Brand palette — deep navy and golden yellow */
@@ -107,12 +108,12 @@
   --primary-foreground: #FFFFFF;
   --secondary: #F9FAFB;
   --secondary-foreground: #1A1A2E;
-  --muted: #F9FAFB;
-  --muted-foreground: rgba(26, 26, 46, 0.62);
+  --muted: #EDF0F7;
+  --muted-foreground: rgba(26, 26, 46, 0.66);
   --accent: #EEF2F8;
   --accent-foreground: #0C2443;
   --destructive: #E11D48;
-  --border: rgba(26, 26, 46, 0.16);
+  --border: rgba(26, 26, 46, 0.12);
   --input: rgba(26, 26, 46, 0.18);
   --ring: #0C2443;
   /* Chart palette */
@@ -147,6 +148,14 @@
      .dark override lightens it so the mark stays legible on navy surfaces. */
   --brand-mark:   #0C2443;
 
+  /* ── Icon tile fills — the solid ground behind a white glyph. The same in
+        both themes; white is 4.8:1 or better on each, and 3.7:1 or better on
+        the lighter corner of the tile's gradient. ──────────────────────────── */
+  --fill-tasks: #2563EB;      --fill-finance: #047857;   --fill-wellness: #BE123C;
+  --fill-goals: #7C3AED;      --fill-knowledge: #B45309; --fill-crm: #0E7490;
+  --fill-info: #1D4ED8;       --fill-danger: #DC2626;    --fill-success: #047857;
+  --fill-neutral: #475569;    --fill-brand: #0C2443;
+
   /* ── Module accent tokens — text/icon color + tint pair ────────────────── */
   --mod-tasks: #2563EB;          --mod-tasks-tint: #EFF6FF;
   --mod-finance: #047857;        --mod-finance-tint: #ECFDF5;
@@ -170,19 +179,25 @@
 
   /* ── Surfaces ───────────────────────────────────────────────────────────── */
   --surface-base:    #FFFFFF;
+  --surface-canvas:  #F4F6FB;   /* the page behind the cards */
   --surface-paper:   #F9FAFB;
   --surface-card:    #FFFFFF;
   --surface-dark:    #1A1A2E;
   --surface-footer:  #0B1120;
-  --surface-overlay: rgba(26, 26, 46, 0.60);
+  --surface-overlay: rgba(12, 20, 40, 0.48);
+
+  --skeleton:        #E4E9F2;
+  --skeleton-shine:  #F1F4FA;
 
   /* ── Text ───────────────────────────────────────────────────────────────── */
   --text-strong:       #1A1A2E;
   --text-body:         rgba(26, 26, 46, 0.70);
-  --text-muted:        rgba(26, 26, 46, 0.62);
+  --text-muted:        rgba(26, 26, 46, 0.66);
   --text-on-dark:      #FFFFFF;
   --text-on-dark-soft: rgba(255, 255, 255, 0.70);
   --text-on-brand:     #FFFFFF;
+
+  --tab-surface: #FFFFFF;   /* the raised pill of a selected tab */
 
   /* ── Borders ────────────────────────────────────────────────────────────── */
   --border-subtle:  rgba(26, 26, 46, 0.10);
@@ -233,21 +248,23 @@
   --space-16: 64px; --space-20: 80px; --space-24: 96px;
 
   /* ── Radii ──────────────────────────────────────────────────────────────── */
-  --radius-input: 8px;
-  --radius-card:  12px;
-  --radius-panel: 16px;
-  --radius-popup: 16px;
+  --radius-input: 10px;
+  --radius-card:  14px;
+  --radius-panel: 18px;
+  --radius-popup: 22px;
   --radius-pill:  9999px;
 
   /* ── Shadows ────────────────────────────────────────────────────────────── */
-  --shadow-card:  0 1px 2px rgba(26, 26, 46, 0.04);
-  --shadow-hover: 0 3px 10px rgba(26, 26, 46, 0.07);
-  --shadow-popup: 0 8px 32px rgba(26, 26, 46, 0.14);
+  --shadow-card:  0 1px 2px rgba(12, 36, 67, 0.05), 0 8px 22px -14px rgba(12, 36, 67, 0.18);
+  --shadow-hover: 0 2px 4px rgba(12, 36, 67, 0.05), 0 16px 32px -16px rgba(12, 36, 67, 0.28);
+  --shadow-menu:  0 2px 6px rgba(12, 36, 67, 0.07), 0 18px 40px -14px rgba(12, 36, 67, 0.30);
+  --shadow-popup: 0 2px 8px rgba(12, 36, 67, 0.08), 0 30px 64px -20px rgba(12, 36, 67, 0.42);
   --shadow-brand: 0 4px 16px rgba(12, 36, 67, 0.25);
   --glow-focus:   0 0 0 3px rgba(12, 36, 67, 0.13);
 
   /* ── Motion ─────────────────────────────────────────────────────────────── */
-  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);  /* entrances / confirmations */
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);  /* small marks: ticks, badges */
+  --ease-pop:    cubic-bezier(0.22, 1.24, 0.36, 1);  /* menus, dialogs, tiles       */
   --ease-smooth: cubic-bezier(0.4, 0, 0.2, 1);       /* state changes             */
   --ease-out:    cubic-bezier(0.16, 1, 0.3, 1);      /* brand slide               */
   --ease-in:     cubic-bezier(0.5, 0, 0.75, 0);
@@ -265,6 +282,10 @@
    Navy cannot carry the brand here (1.2:1 on #0B1120), so a lifted navy takes
    filled surfaces and the golden yellow takes accents, rings and indicators.
    ══════════════════════════════════════════════════════════════════════════════ */
+
+/* Native date fields, menus and scrollbars follow the theme. */
+:root { color-scheme: light; }
+.dark { color-scheme: dark; }
 
 .dark {
   --background: #0B1120;
@@ -308,6 +329,7 @@
   --brand-tint:   rgba(253, 179, 4, 0.15);
   --brand-accent:      #FDB304;
   --brand-accent-tint: rgba(253, 179, 4, 0.15);
+  --fill-brand:   #2E5488;
   --brand-mark:   #8FA8C8;   /* lightened navy leaves — 7.0:1 on #1A1A2E              */
 
   /* ── Module accents (dark) — lightened for navy surfaces ───────────────── */
@@ -330,11 +352,15 @@
 
   /* ── Surfaces (dark) — elevation via lighter navy, not shadows ──────────── */
   --surface-base:    #0B1120;
+  --surface-canvas:  #0B1120;
   --surface-paper:   #151527;
   --surface-card:    #1A1A2E;
   --surface-dark:    #0B1120;
   --surface-footer:  #0B1120;
   --surface-overlay: rgba(0, 0, 0, 0.60);
+
+  --skeleton:        rgba(255, 255, 255, 0.06);
+  --skeleton-shine:  rgba(255, 255, 255, 0.12);
 
   /* ── Text (dark) — off-white, never pure #FFFFFF (glare) ────────────────── */
   --text-strong:       #E9EAF2;
@@ -343,6 +369,8 @@
   --text-on-dark:      #E9EAF2;
   --text-on-dark-soft: rgba(233, 234, 242, 0.70);
   --text-on-brand:     #FFFFFF;
+
+  --tab-surface: rgba(255, 255, 255, 0.12);
 
   /* ── Borders (dark) — neutral hairlines at rest; gold only on
         hover / focus / active emphasis ──────────────────────────────────── */
@@ -370,18 +398,21 @@
   --color-p4: #9CA3AF;  --color-p4-tint: rgba(156, 163, 175, 0.15);
 
   /* ── Shadows (dark) ─────────────────────────────────────────────────────── */
-  --shadow-card:  none;
-  --shadow-hover: 0 4px 16px rgba(0, 0, 0, 0.40);
-  --shadow-popup: 0 8px 32px rgba(0, 0, 0, 0.50);
+  --shadow-card:  0 10px 24px -16px rgba(0, 0, 0, 0.80);
+  --shadow-hover: 0 14px 30px -14px rgba(0, 0, 0, 0.85);
+  --shadow-menu:  0 18px 40px -12px rgba(0, 0, 0, 0.75);
+  --shadow-popup: 0 30px 64px -18px rgba(0, 0, 0, 0.85);
   --shadow-brand: 0 4px 16px rgba(0, 0, 0, 0.45);
   --glow-focus:   0 0 0 3px rgba(253, 179, 4, 0.22);
 }
 
 /* ─── Animations ─────────────────────────────────────────────────────────── */
 
+/* Ends on `none`, not translateY(0): a kept transform would turn the element
+   into the containing block of every fixed child. */
 @keyframes slideUp {
-  from { opacity: 0; transform: translateY(16px); }
-  to   { opacity: 1; transform: translateY(0); }
+  from { opacity: 0; transform: translateY(14px) scale(0.985); }
+  to   { opacity: 1; transform: none; }
 }
 
 @keyframes fadeIn {
@@ -414,7 +445,8 @@
   animation: logo-float 2.6s var(--ease-smooth) infinite;
 }
 
-.slide-up {
+.slide-up,
+.animate-rise-in {
   animation: slideUp var(--dur-enter) var(--ease-out) both;
 }
 
@@ -427,11 +459,45 @@
 .stagger-3 { animation-delay: 0.24s; }
 .stagger-4 { animation-delay: 0.32s; }
 
+/* A list whose rows arrive one after another. The delay stops growing at the
+   eighth row, so a long list is never slow to appear. */
+.stagger-list > * { animation: slideUp var(--dur-enter) var(--ease-out) 280ms both; }
+.stagger-list > :nth-child(1) { animation-delay: 60ms; }
+.stagger-list > :nth-child(2) { animation-delay: 92ms; }
+.stagger-list > :nth-child(3) { animation-delay: 124ms; }
+.stagger-list > :nth-child(4) { animation-delay: 156ms; }
+.stagger-list > :nth-child(5) { animation-delay: 188ms; }
+.stagger-list > :nth-child(6) { animation-delay: 220ms; }
+.stagger-list > :nth-child(7) { animation-delay: 252ms; }
+
+/* The theme button's sun or moon, turning in as it replaces the other. */
+@keyframes themeIcon {
+  from { opacity: 0; transform: rotate(-70deg) scale(0.6); }
+  to   { opacity: 1; transform: none; }
+}
+.theme-icon { animation: themeIcon var(--dur-slow) var(--ease-pop) both; }
+
+/* A small mark that has just appeared: a tick, a badge, a selected icon. */
+@keyframes markPop {
+  from { opacity: 0; transform: scale(0.5); }
+  to   { opacity: 1; transform: none; }
+}
+.mark-pop { animation: markPop var(--dur-normal) var(--ease-spring) both; }
+
+/* Content that replaces other content in place, such as a tab's panel. */
+@keyframes panelIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: none; }
+}
+.panel-in { animation: panelIn var(--dur-normal) var(--ease-out) both; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
     scroll-behavior: auto !important;
   }
 }
@@ -441,7 +507,7 @@
 /* Canonical card recipe — standalone containers */
 .card {
   background: var(--surface-card);
-  border: 1.5px solid var(--border);
+  border: 1px solid var(--border);
   border-radius: var(--radius-card);
   padding: var(--space-5);
   box-shadow: var(--shadow-card);
@@ -476,64 +542,149 @@
 }
 
 .login-card {
-  box-shadow: 0 0 40px rgba(12, 36, 67, 0.15), 0 12px 32px rgba(26, 26, 46, 0.10);
+  box-shadow: 0 2px 6px rgba(12, 36, 67, 0.06), 0 32px 64px -24px rgba(12, 36, 67, 0.40);
 }
 
-/* ─── Home accents ───────────────────────────────────────────────────────── */
-/* Each Home tile and card carries its module colour through a tone class:
-   a 3px accent rule along the top, a soft tint wash behind the header, a
-   border and shadow mixed from the tone. Text keeps its normal colours. */
+/* ─── Tones ──────────────────────────────────────────────────────────────── */
+/* A tone class gives an element its colour set: --tone for text and outline
+   icons, --tone-tint for soft grounds, --tone-fill for icon tiles. */
 
-.tone-tasks    { --tone: var(--mod-tasks);    --tone-tint: var(--mod-tasks-tint); }
-.tone-wellness { --tone: var(--mod-wellness); --tone-tint: var(--mod-wellness-tint); }
-.tone-finance  { --tone: var(--mod-finance);  --tone-tint: var(--mod-finance-tint); }
-.tone-goals    { --tone: var(--mod-goals);    --tone-tint: var(--mod-goals-tint); }
-.tone-crm      { --tone: var(--mod-crm);      --tone-tint: var(--mod-crm-tint); }
-.tone-brand    { --tone: var(--brand);        --tone-tint: var(--brand-tint); }
-.tone-danger   { --tone: var(--color-danger); --tone-tint: var(--color-danger-tint); }
+.tone-tasks     { --tone: var(--mod-tasks);     --tone-tint: var(--mod-tasks-tint);     --tone-fill: var(--fill-tasks); }
+.tone-wellness  { --tone: var(--mod-wellness);  --tone-tint: var(--mod-wellness-tint);  --tone-fill: var(--fill-wellness); }
+.tone-finance   { --tone: var(--mod-finance);   --tone-tint: var(--mod-finance-tint);   --tone-fill: var(--fill-finance); }
+.tone-goals     { --tone: var(--mod-goals);     --tone-tint: var(--mod-goals-tint);     --tone-fill: var(--fill-goals); }
+.tone-crm       { --tone: var(--mod-crm);       --tone-tint: var(--mod-crm-tint);       --tone-fill: var(--fill-crm); }
+.tone-knowledge { --tone: var(--mod-knowledge); --tone-tint: var(--mod-knowledge-tint); --tone-fill: var(--fill-knowledge); }
+.tone-brand     { --tone: var(--brand);         --tone-tint: var(--brand-tint);         --tone-fill: var(--fill-brand); }
+.tone-info      { --tone: var(--color-info);    --tone-tint: var(--color-info-tint);    --tone-fill: var(--fill-info); }
+.tone-danger    { --tone: var(--color-danger);  --tone-tint: var(--color-danger-tint);  --tone-fill: var(--fill-danger); }
+.tone-success   { --tone: var(--color-success); --tone-tint: var(--color-success-tint); --tone-fill: var(--fill-success); }
+.tone-neutral   { --tone: var(--text-muted);    --tone-tint: var(--muted);              --tone-fill: var(--fill-neutral); }
+
+/* ─── Icon tiles ─────────────────────────────────────────────────────────── */
+/* One treatment for every section, page, dialog and launcher icon: a white
+   glyph on a solid tile in the module's colour (components/ui/icon-tile.tsx). */
+
+.icon-tile {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  color: #FFFFFF;
+  background: linear-gradient(145deg, color-mix(in srgb, var(--tone-fill) 84%, #FFFFFF) 0%, var(--tone-fill) 72%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.26),
+    0 5px 12px -5px color-mix(in srgb, var(--tone-fill) 70%, transparent);
+  transition: transform var(--dur-normal) var(--ease-pop), box-shadow var(--dur-normal) var(--ease-smooth);
+}
+.icon-tile--soft {
+  color: var(--tone);
+  background: var(--tone-tint);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tone) 14%, transparent);
+}
+/* The large tile of an empty state or a confirmation, with a soft halo. */
+.icon-tile--halo {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.26),
+    0 0 0 8px color-mix(in srgb, var(--tone-fill) 10%, transparent),
+    0 12px 24px -10px color-mix(in srgb, var(--tone-fill) 65%, transparent);
+  animation: markPop var(--dur-slow) var(--ease-pop) 80ms both;
+}
+
+/* Launcher tiles (Quick add, All modules): icon over label, arriving in turn.
+   --i is the tile's place in the grid. */
+.launch-tile {
+  color: var(--text-strong);
+  border-radius: var(--radius-lg);
+  animation: markPop var(--dur-enter) var(--ease-pop) calc(40ms + var(--i, 0) * 18ms) both;
+  transition: background-color var(--dur-fast) var(--ease-smooth);
+}
+.launch-tile:active { background: var(--tone-tint); }
+.launch-tile:active .icon-tile { transform: scale(0.92); }
+.launch-tile--active { background: var(--tone-tint); color: var(--tone); }
+@media (hover: hover) {
+  .launch-tile:hover { background: var(--tone-tint); }
+  .launch-tile:hover .icon-tile { transform: translateY(-2px) scale(1.05); }
+}
+
+/* ─── Popups: menus, dialogs, sheets ─────────────────────────────────────── */
+/* base-ui sets data-open while a popup is showing and data-closed while it
+   leaves, and waits for the closing animation before it unmounts. */
+
+@keyframes menuIn     { from { opacity: 0; transform: scale(0.92) translateY(-4px); } }
+@keyframes menuOut    { to   { opacity: 0; transform: scale(0.96); } }
+@keyframes dialogIn   { from { opacity: 0; transform: translateY(20px) scale(0.95); } }
+@keyframes dialogOut  { to   { opacity: 0; transform: translateY(8px) scale(0.97); } }
+@keyframes overlayOut { to   { opacity: 0; } }
+
+.menu-motion[data-open]      { animation: menuIn 190ms var(--ease-pop); }
+.menu-motion[data-closed]    { animation: menuOut 110ms var(--ease-exit) forwards; }
+.dialog-motion[data-open]    { animation: dialogIn 300ms var(--ease-pop); }
+.dialog-motion[data-closed]  { animation: dialogOut 150ms var(--ease-exit) forwards; }
+.overlay-motion[data-open]   { animation: fadeIn 220ms var(--ease-smooth); }
+.overlay-motion[data-closed] { animation: overlayOut 170ms var(--ease-exit) forwards; }
+
+/* The date, duration and repeat pickers, which open above a dialog. */
+.picker-backdrop { animation: fadeIn 180ms var(--ease-smooth); }
+.picker-in { animation: pickerIn 280ms var(--ease-pop); }
+@keyframes pickerIn { from { opacity: 0; transform: translateY(24px) scale(0.97); } }
+
+/* A dialog's header: the module's tint fading into the dialog. */
+.dialog-header--toned {
+  background: linear-gradient(180deg, var(--tone-tint) 0%, transparent 100%);
+}
+/* Golden yellow is the dark theme's brand tint; over a whole header it reads brown. */
+.dark .dialog-header--toned.tone-brand { --tone-tint: rgba(58, 106, 168, 0.30); }
+
+/* ─── Home accents ───────────────────────────────────────────────────────── */
+/* Each Home tile and card carries its module colour through a tone class: a
+   soft glow in the corner its icon sits in, and a border and shadow mixed from
+   the tone. Text keeps its normal colours. */
 
 .home-card,
 .home-stat {
   position: relative;
-  border-color: color-mix(in srgb, var(--tone) 20%, var(--border));
+  border-color: color-mix(in srgb, var(--tone) 14%, var(--border));
+  background-image: radial-gradient(130% 120px at 0% 0%, var(--tone-tint) 0%, transparent 100%);
   box-shadow:
-    0 1px 2px rgba(26, 26, 46, 0.04),
-    0 10px 28px -16px color-mix(in srgb, var(--tone) 45%, transparent);
-}
-.home-card::before,
-.home-stat::before {
-  content: "";
-  position: absolute;
-  inset: 0 0 auto 0;
-  height: 3px;
-  background: linear-gradient(90deg, var(--tone), color-mix(in srgb, var(--tone) 25%, transparent));
-  pointer-events: none;
-}
-.home-card {
-  background-image: linear-gradient(180deg, var(--tone-tint) 0, transparent 76px);
+    0 1px 2px rgba(12, 36, 67, 0.05),
+    0 14px 30px -20px color-mix(in srgb, var(--tone) 55%, transparent);
 }
 .home-stat {
-  background-image: linear-gradient(160deg, var(--tone-tint) 0%, transparent 62%);
+  background-image: radial-gradient(120% 90% at 0% 0%, var(--tone-tint) 0%, transparent 100%);
   transition:
     border-color var(--dur-normal) var(--ease-smooth),
     box-shadow   var(--dur-normal) var(--ease-smooth),
     transform    var(--dur-normal) var(--ease-out);
 }
+.home-stat:active { transform: scale(0.98); }
 @media (hover: hover) {
   .home-stat:hover {
-    border-color: color-mix(in srgb, var(--tone) 45%, var(--border));
+    border-color: color-mix(in srgb, var(--tone) 40%, var(--border));
     box-shadow:
-      0 1px 2px rgba(26, 26, 46, 0.04),
-      0 14px 30px -14px color-mix(in srgb, var(--tone) 60%, transparent);
-    transform: translateY(-2px);
+      0 2px 4px rgba(12, 36, 67, 0.05),
+      0 20px 36px -18px color-mix(in srgb, var(--tone) 65%, transparent);
+    transform: translateY(-3px);
   }
+  .home-stat:hover .icon-tile { transform: scale(1.08) rotate(-4deg); }
+}
+/* An exact AED figure always stays on one line: its size follows the width of
+   the tile and the number of characters (--chars), up to the metric size. */
+.home-stat__fit { container-type: inline-size; }
+.home-stat__fit > .home-stat__value {
+  font-size: clamp(0.6875rem, calc(100cqi / (var(--chars, 8) * 0.6)), var(--text-base));
+  line-height: 1.2;
+  white-space: nowrap;
+}
+/* On a phone the unit sits above the figure, so the figure has the whole line. */
+.home-stat__fit .home-stat__unit { display: block; line-height: 1.3; }
+@media (min-width: 768px) {
+  .home-stat__fit > .home-stat__value {
+    font-size: clamp(0.6875rem, calc(100cqi / (var(--chars-wide, 12) * 0.6)), var(--text-metric));
+  }
+  .home-stat__fit .home-stat__unit { display: inline; }
 }
 .home-stat__value { color: var(--tone); }
-.home-chip {
-  background: var(--tone-tint);
-  color: var(--tone);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tone) 18%, transparent);
-}
 
 /* Progress bars on Home take the tone and grow in from the left once. */
 .home-stat [data-slot="progress-indicator"],
@@ -626,6 +777,9 @@
   }
 }
 .habit-mark:active { transform: scale(0.9); }
+/* Already marked today: solid. */
+.habit-mark--set.habit-mark--done { background: var(--fill-success); color: #FFFFFF; box-shadow: none; }
+.habit-mark--set.habit-mark--skip { background: var(--fill-danger); color: #FFFFFF; box-shadow: none; }
 
 /* Rows inside a Home card: a tone wash on hover. */
 @media (hover: hover) {
@@ -657,17 +811,41 @@
   }
 }
 
-/* Quick-add: navy gradient with a gold halo; the plus turns on hover. */
-.home-fab {
-  background: linear-gradient(135deg, var(--brand-action), var(--brand-hover));
+/* Floating add button (components/ui/fab.tsx): navy gradient with a gold halo,
+   or finance green on Finance. The plus turns on hover. */
+.fab {
+  color: #FFFFFF;
+  background: linear-gradient(145deg, var(--brand-hover), var(--brand-action) 70%);
   box-shadow:
-    0 10px 24px -8px rgba(12, 36, 67, 0.65),
+    inset 0 1px 0 rgba(255, 255, 255, 0.20),
+    0 14px 28px -10px rgba(12, 36, 67, 0.70),
     0 0 0 4px color-mix(in srgb, var(--brand-accent) 28%, transparent);
+  animation: markPop var(--dur-enter) var(--ease-pop) 240ms both;
+  transition: scale var(--dur-fast) var(--ease-out);
 }
-.home-fab svg { transition: transform var(--dur-normal) var(--ease-spring); }
+.fab:active { scale: 0.92; }
+.fab svg { transition: transform var(--dur-normal) var(--ease-spring); }
 @media (hover: hover) {
-  .home-fab:hover svg { transform: rotate(90deg); }
+  .fab:hover svg { transform: rotate(90deg); }
 }
+
+/* Sidebar icons: a soft tile in the module's colour that lifts on hover. */
+.nav-icon {
+  display: inline-flex;
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9px;
+  color: var(--tone);
+  background: var(--tone-tint);
+  transition: transform var(--dur-normal) var(--ease-pop), background-color var(--dur-fast) var(--ease-smooth);
+}
+@media (hover: hover) {
+  .nav-link:hover .nav-icon { transform: scale(1.1) rotate(-4deg); }
+}
+.nav-active .nav-icon { color: #FFFFFF; background: rgba(255, 255, 255, 0.16); }
 
 /* Sidebar: the active page is a navy gradient pill with a gold marker. */
 .nav-active {
@@ -689,32 +867,21 @@
 
 /* ─── Module page accents ────────────────────────────────────────────────── */
 /* A module page's root carries `module-tone tone-<module>`. Its top-level cards
-   take the same accent rule, tint wash and tone shadow as Home; their borders
-   stay neutral. Cards inside cards, and dialogs (portalled out of the page),
+   take the same corner glow and tone shadow as Home; their borders stay
+   neutral. Cards inside cards, and dialogs (portalled out of the page),
    are left alone. Interactive cards glow in the tone on hover, and progress
    bars take the tone and grow in once. */
-
-.tone-knowledge { --tone: var(--mod-knowledge); --tone-tint: var(--mod-knowledge-tint); }
-.tone-info      { --tone: var(--color-info);    --tone-tint: var(--color-info-tint); }
 
 .module-tone [data-slot="card"]:not([data-slot="card"] [data-slot="card"]) {
   position: relative;
   box-shadow:
-    0 1px 2px rgba(26, 26, 46, 0.04),
-    0 10px 28px -16px color-mix(in srgb, var(--tone) 40%, transparent);
+    0 1px 2px rgba(12, 36, 67, 0.05),
+    0 14px 30px -20px color-mix(in srgb, var(--tone) 50%, transparent);
 }
 /* List rows that already carry a coloured left edge (habit rows show their
-   done / missed state there) keep it and skip the strip and the wash. */
+   done / missed state there) keep it and skip the glow. */
 .module-tone [data-slot="card"]:not([data-slot="card"] [data-slot="card"]):not([class*="border-l-"]) {
-  background-image: linear-gradient(180deg, var(--tone-tint) 0, transparent 76px);
-}
-.module-tone [data-slot="card"]:not([data-slot="card"] [data-slot="card"]):not([class*="border-l-"])::before {
-  content: "";
-  position: absolute;
-  inset: 0 0 auto 0;
-  height: 3px;
-  background: linear-gradient(90deg, var(--tone), color-mix(in srgb, var(--tone) 25%, transparent));
-  pointer-events: none;
+  background-image: radial-gradient(130% 120px at 0% 0%, var(--tone-tint) 0%, transparent 100%);
 }
 @media (hover: hover) {
   .module-tone .card-hover:hover {
@@ -819,6 +986,23 @@
   gap: var(--space-3);
 }
 
+/* ─── Filled buttons ─────────────────────────────────────────────────────── */
+/* The primary button and the red one inside a confirmation. The ground is the
+   tone's fill, a touch lighter at the top edge; white text stays AA on it. */
+
+.btn-solid {
+  color: #FFFFFF;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--tone-fill) 93%, #FFFFFF), var(--tone-fill));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    0 1px 2px rgba(12, 36, 67, 0.16),
+    0 10px 20px -12px color-mix(in srgb, var(--tone-fill) 85%, transparent);
+}
+@media (hover: hover) {
+  .btn-solid:hover { filter: brightness(1.14); }
+}
+.btn-solid:active { box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.18); }
+
 /* ─── Touch feedback ─────────────────────────────────────────────────────── */
 
 .tappable {
@@ -835,6 +1019,20 @@
   align-items: center;
   justify-content: center;
 }
+/* Same 44px target for a control that should look smaller than it is. In a
+   layer so a position utility on the same element still wins. */
+@layer components {
+  .hit-area { position: relative; }
+  .hit-area::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    transform: translate(-50%, -50%);
+  }
+}
 
 .scrollbar-hide {
   -ms-overflow-style: none;
@@ -846,6 +1044,7 @@
 
 .shadow-card  { box-shadow: var(--shadow-card); }
 .shadow-hover { box-shadow: var(--shadow-hover); }
+.shadow-menu  { box-shadow: var(--shadow-menu); }
 .shadow-popup { box-shadow: var(--shadow-popup); }
 .shadow-brand { box-shadow: var(--shadow-brand); }
 
@@ -867,19 +1066,33 @@
 
 /* ─── Brand signature: graph-paper background ────────────────────────────── */
 
+/* The page the cards sit on: a cool off-white (deep navy in dark mode) under
+   the grid, with one faint golden and one faint navy light in the top corners. */
 .graph-bg {
+  --grid: rgba(12, 36, 67, 0.035);
+  --glow-gold: rgba(253, 179, 4, 0.09);
+  --glow-w-gold: 62%;
+  --glow-w-navy: 70%;
+  --glow-navy: rgba(58, 120, 220, 0.09);
+  background-color: var(--surface-canvas);
   background-image:
-    linear-gradient(rgba(12, 36, 67, 0.035) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(12, 36, 67, 0.035) 1px, transparent 1px);
-  background-size: 40px 40px;
+    linear-gradient(var(--grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid) 1px, transparent 1px),
+    radial-gradient(var(--glow-w-gold) 300px at 0% 0%, var(--glow-gold), transparent 100%),
+    radial-gradient(var(--glow-w-navy) 380px at 100% 0%, var(--glow-navy), transparent 100%);
+  background-size: 40px 40px, 40px 40px, 100% 100%, 100% 100%;
+  background-repeat: repeat, repeat, no-repeat, no-repeat;
+}
+
+@media (min-width: 768px) {
+  .graph-bg { --glow-w-gold: 560px; --glow-w-navy: 760px; }
 }
 
 .graph-bg-dark,
 .dark .graph-bg {
-  background-image:
-    linear-gradient(rgba(253, 179, 4, 0.03) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(253, 179, 4, 0.03) 1px, transparent 1px);
-  background-size: 40px 40px;
+  --grid: rgba(253, 179, 4, 0.03);
+  --glow-gold: rgba(253, 179, 4, 0.06);
+  --glow-navy: rgba(58, 106, 168, 0.26);
 }
 
 /* ─── Eyebrow label ──────────────────────────────────────────────────────── */
@@ -905,16 +1118,19 @@
 
 /* ─── Skeleton loading state ─────────────────────────────────────────────── */
 
-.skeleton {
-  background: linear-gradient(
-    90deg,
-    var(--surface-paper) 25%,
-    var(--border-line) 50%,
-    var(--surface-paper) 75%
-  );
-  background-size: 200% 100%;
-  animation: skeletonPulse 1.4s ease-in-out infinite;
-  border-radius: var(--radius-input);
+/* In a layer so a radius utility on the same element still wins. */
+@layer components {
+  .skeleton {
+    background: linear-gradient(
+      100deg,
+      var(--skeleton) 30%,
+      var(--skeleton-shine) 50%,
+      var(--skeleton) 70%
+    );
+    background-size: 200% 100%;
+    animation: skeletonPulse 1.5s ease-in-out infinite;
+    border-radius: var(--radius-input);
+  }
 }
 
 /* ─── AI compose state — brand pulse while the assistant responds ────────── */
@@ -922,6 +1138,23 @@
 .ai-input-active {
   border-color: var(--border-brand);
   animation: brand-pulse 1.8s var(--ease-smooth) infinite;
+}
+
+/* ─── Tabs — one raised pill that slides to the selected tab ──────────────── */
+
+.tabs-indicator {
+  position: absolute;
+  left: var(--active-tab-left);
+  top: var(--active-tab-top);
+  width: var(--active-tab-width);
+  height: var(--active-tab-height);
+  border-radius: var(--radius-md);
+  background: var(--tab-surface);
+  box-shadow: 0 1px 2px rgba(12, 36, 67, 0.08), 0 6px 14px -8px rgba(12, 36, 67, 0.28);
+  transition:
+    left  var(--dur-normal) var(--ease-out),
+    top   var(--dur-normal) var(--ease-out),
+    width var(--dur-normal) var(--ease-out);
 }
 
 /* ─── Bottom nav (mobile chrome — glass permitted on structural chrome) ──── */
@@ -943,6 +1176,30 @@
 .bottom-nav__item {
   font-size: var(--text-micro);
 }
+/* The selected tab: a pill in the module's colour opens behind its icon. */
+.bottom-nav__pill {
+  position: relative;
+  display: inline-flex;
+  width: 52px;
+  height: 28px;
+  align-items: center;
+  justify-content: center;
+}
+.bottom-nav__pill::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background: var(--tone-tint);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tone) 16%, transparent);
+  opacity: 0;
+  transform: scaleX(0.4);
+  transition: opacity var(--dur-fast) var(--ease-smooth), transform var(--dur-normal) var(--ease-pop);
+}
+.bottom-nav__pill > svg { position: relative; transition: transform var(--dur-normal) var(--ease-pop); }
+.bottom-nav__item--active { color: var(--tone); }
+.bottom-nav__item--active .bottom-nav__pill::before { opacity: 1; transform: none; }
+.bottom-nav__item--active .bottom-nav__pill > svg { transform: scale(1.06); }
 
 .bottom-nav__fab {
   margin-bottom: 20px;
@@ -970,32 +1227,6 @@
 /* More-menu floating card sits above the home indicator */
 .more-menu-popup {
   bottom: max(0.75rem, calc(env(safe-area-inset-bottom) + 0.75rem));
-}
-
-.nav-drawer {
-  background: var(--popover);
-}
-
-.nav-drawer__item {
-  font-size: var(--text-label);
-  font-weight: 600;
-  background: var(--surface-paper);
-  border: 1.5px solid var(--border);
-  color: var(--text-body);
-  transition:
-    border-color var(--dur-fast) var(--ease-smooth),
-    background var(--dur-fast) var(--ease-smooth);
-}
-.nav-drawer__item:hover,
-.nav-drawer__item:active {
-  border-color: var(--border-brand);
-}
-
-.nav-drawer__item--active {
-  background: var(--brand-action);
-  border-color: var(--border-brand);
-  color: var(--text-on-brand);
-  box-shadow: var(--shadow-brand);
 }
 
 /* ─── Priority badge utilities ────────────────────────────────────────────── */
@@ -1036,6 +1267,8 @@
   padding: 20px 16px 88px;
 }
 .page-shell > * + * { margin-top: 24px; }
+/* A heading only screen readers get takes no room. */
+.page-shell > .sr-only + * { margin-top: 0; }
 @media (min-width: 768px) {
   .page-shell { padding: 32px 24px; }
 }
@@ -1163,8 +1396,13 @@
 }
 
 /* Add button — same green, white "+" at 5.5:1 in both themes. */
-.finance-fab { background: #047857; color: #FFFFFF; box-shadow: var(--shadow-popup); }
-.finance-fab:hover { background: #065F46; }
+.fab--finance {
+  background: linear-gradient(145deg, #047857, #065F46);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.20),
+    0 14px 28px -10px rgba(6, 78, 59, 0.70),
+    0 0 0 4px rgba(4, 120, 87, 0.18);
+}
 
 /* Budget bar: green under 75%, amber 75–100%, red above the budget. */
 .finance-bar {

@@ -7,6 +7,7 @@ import { Star, Loader2 } from "lucide-react";
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { IconTile } from "@/components/ui/icon-tile";
 import { TaskCard } from "@/components/productivity/task-card";
 
 import { useTodayData } from "@/components/dashboard/today-data-provider";
@@ -79,13 +80,8 @@ export function FocusTasksSection() {
   return (
     <Card className="home-card tone-tasks slide-up stagger-1" aria-label="Today's focus">
       <CardHeader className="flex flex-row items-center justify-between gap-3">
-        <CardTitle className="flex items-center gap-2 text-base font-semibold">
-          <div
-            className="flex h-6 w-6 items-center justify-center rounded-md bg-mod-tasks-tint"
-            aria-hidden="true"
-          >
-            <Star className="h-3.5 w-3.5 text-mod-tasks" aria-hidden="true" />
-          </div>
+        <CardTitle className="flex items-center gap-2.5 text-base font-semibold">
+          <IconTile icon={Star} tone="tasks" />
           Today&apos;s Focus
         </CardTitle>
 

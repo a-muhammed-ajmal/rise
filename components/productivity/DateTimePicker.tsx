@@ -2,6 +2,7 @@
 
 import { useMemo, useState, useCallback } from 'react'
 import { ChevronLeft, ChevronRight, Clock, X } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
 interface DateTimePickerProps {
@@ -146,14 +147,9 @@ export const DateTimePicker = ({
       role="dialog"
       aria-modal="true"
       aria-label="Choose date and time"
-      className="w-[calc(100vw-2rem)] max-w-[22rem] overflow-hidden rounded-t-2xl border border-border bg-card shadow-popup md:rounded-2xl"
+      className="w-[calc(100vw-2rem)] max-w-[22rem] overflow-hidden rounded-2xl border border-border bg-popover text-popover-foreground"
       onKeyDown={(e) => { if (e.key === 'Escape') onCancel() }}
     >
-      {/* Drag handle */}
-      <div className="flex justify-center pt-2 pb-1 md:hidden">
-        <div className="h-1 w-10 rounded-full bg-muted-foreground/25" />
-      </div>
-
       {/* ── DATE SECTION ─────────────────────────────── */}
       {showDateSection && (
         <>
@@ -206,7 +202,7 @@ export const DateTimePicker = ({
               {/* Weekday headers */}
               <div className="grid grid-cols-7 mb-1">
                 {WEEKDAYS.map((day, i) => (
-                  <div key={`${day}-${i}`} className="py-1 text-center text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">{day}</div>
+                  <div key={`${day}-${i}`} className="py-1 text-center text-xs font-medium text-muted-foreground">{day}</div>
                 ))}
               </div>
 
@@ -227,8 +223,8 @@ export const DateTimePicker = ({
                       className={cn(
                         'tap-target mx-auto rounded-full text-sm font-medium transition active:scale-95',
                         disabled && 'cursor-not-allowed opacity-40',
-                        isSelected ? 'bg-[var(--brand-action)] text-white' :
-                        isToday ? 'border-2 border-[var(--brand)] text-[var(--brand-text)]' :
+                        isSelected ? 'mark-pop bg-[var(--brand-action)] font-semibold text-white' :
+                        isToday ? 'font-semibold text-[var(--brand-text)] ring-1 ring-inset ring-[var(--brand)]' :
                         'text-foreground hover:bg-[var(--brand-tint)]'
                       )}
                     >
@@ -329,21 +325,13 @@ export const DateTimePicker = ({
       )}
 
       {/* Footer */}
-      <div className="flex justify-end gap-3 border-t border-border px-5 py-3">
-        <button
-          type="button"
-          onClick={onCancel}
-          className="min-h-[44px] rounded border border-border px-5 text-sm font-semibold text-foreground transition hover:border-[var(--border-focus)] hover:bg-accent"
-        >
+      <div className="grid grid-cols-2 gap-2 border-t border-border bg-muted/40 px-4 py-3">
+        <Button type="button" variant="outline" onClick={onCancel}>
           Cancel
-        </button>
-        <button
-          type="button"
-          onClick={handleSave}
-          className="min-h-[44px] rounded bg-[var(--brand-action)] px-5 text-sm font-semibold text-white shadow-brand transition hover:bg-[var(--brand-hover)] active:scale-95"
-        >
+        </Button>
+        <Button type="button" onClick={handleSave}>
           Save
-        </button>
+        </Button>
       </div>
     </div>
   )

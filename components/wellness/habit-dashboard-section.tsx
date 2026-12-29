@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
 import { currentUserId } from "@/lib/supabase/current-user";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { IconTile } from "@/components/ui/icon-tile";
 import type { Habit, HabitLog } from "@/lib/types/database";
 import { todayISO, display12h } from "@/lib/format";
 import { habitStreak, streakLabel } from "@/lib/wellness/streak";
@@ -93,16 +94,8 @@ export function HabitDashboardSection({ habits, logs }: Props) {
   return (
     <Card className="home-card tone-wellness slide-up stagger-3" aria-label="Habits">
       <CardHeader className="flex flex-row items-center justify-between gap-3">
-        <CardTitle className="flex items-center gap-2 text-base font-semibold">
-          <div
-            className="flex h-6 w-6 items-center justify-center rounded-md bg-mod-wellness-tint"
-            aria-hidden="true"
-          >
-            <Heart
-              className="h-3.5 w-3.5 text-mod-wellness"
-              aria-hidden="true"
-            />
-          </div>
+        <CardTitle className="flex items-center gap-2.5 text-base font-semibold">
+          <IconTile icon={Heart} tone="wellness" />
           Habits
         </CardTitle>
         {habits.length > 0 && (

@@ -12,7 +12,7 @@ RISE is a single-user personal AI operating system that consolidates task manage
 
 - **Zero Regressions:** Ensure all 8 core functional modules render and operate error-free across updates.
 - **Architectural Parity:** Extend or remediate capabilities matching localized component and hook implementation styles.
-- **Testing Standard:** Maintain ≥ 85% Vitest line coverage strictly inside `lib/**` paths (excluding `lib/types/`). Current: 1790 tests, 97.45% lines — target met. The largest remaining gaps are `use-tasks.ts` (74.77%) and `use-is-desktop.ts` (0%).
+- **Testing Standard:** Maintain ≥ 85% Vitest line coverage strictly inside `lib/**` paths (excluding `lib/types/`). Current: 1797 tests, 97.45% lines — target met. The largest remaining gaps are `use-tasks.ts` (74.77%) and `use-is-desktop.ts` (0%).
 - **Authorization Verification:** Enforce explicit confirmation dialog gates for destructive AI assistant operations—never bypass `APPROVAL_TOOLS`.
 
 ## Tech Stack & Core Constraints
@@ -68,7 +68,9 @@ The canonical visual specification is `.claude/skills/frontend-design/DESIGN_SYS
 - **Typography:** Inter only. Max Tailwind weight class is `font-semibold` (600). `font-bold` (700) and `font-extrabold` (800) are banned; all heading tokens also stop at 600.
 - **Brand colors:** Deep Navy `#0C2443` is the brand — fills, text and accents alike (white text on it is AAA 15.6:1, and it is AAA 15.6:1 as text on white). Golden Yellow `#FDB304` is `--brand-accent`: highlights, active/selected indicators and small emphasis only — never a large background, and never text on white (1.8:1). In dark mode navy cannot carry the brand (1.2:1 on `#0B1120`), so `--brand-action` lifts to `#2E5488` and `--brand`/`--brand-text` become the golden yellow.
 - **Module identity colors:** Use CSS variables `--mod-tasks`, `--mod-wellness`, `--mod-goals`, `--mod-finance`, `--mod-crm` for small identity icons, labels and tints. Prefer neutral outer card borders. Never use raw Tailwind color utilities for module-specific identity.
-- **Graph-paper background:** The app shell and login carry `.graph-bg` (light) or `.graph-bg-dark` (dark), with no additional grids inside cards — navy grid on light, golden grid on dark, 40px background-size.
+- **Graph-paper background:** The app shell and login carry `.graph-bg` (light) or `.graph-bg-dark` (dark), with no additional grids inside cards — navy grid on light, golden grid on dark, 40px background-size, on `--surface-canvas` with two faint corner lights.
+- **Shared pieces first:** `IconTile` for any icon on a coloured square, `RowMenuTrigger` for ⋮ menus (always visible), `EmptyState`, `Fab`, `DateField`, `ColorSwatches`, and `DialogHeader icon tone`. Pickers open through `PickerOverlay`. Do not hand-build these in a page.
+- **Solid fills:** white icons and labels go on `--fill-*` / `--tone-fill`, never on `--mod-*`, which turns pastel in dark mode.
 - **Glassmorphism:** Glass effect only on structural chrome (sidebar, modals, topbar). Never on content cards.
 - **Dialogs:** `window.confirm` is banned. Use `<ConfirmDialog>` for all confirmation flows.
 - **Animations:** Use `.slide-up .stagger-N` for section entrance animations (stagger-1 through stagger-4). Page modules use `animate-rise-in stagger-1` on the heading.
@@ -357,13 +359,15 @@ components/
                             audio-recorder.tsx, attachment-chip.tsx
   brand/                    RiseLogo — the only place the three-leaf mark is rendered; inline SVG,
                             `plate` variant for dark surfaces. Never hardcode the mark elsewhere.
-  ui/                       Core design architecture primitive assets (@base-ui/react)
+  ui/                       Core design architecture primitive assets (@base-ui/react), plus icon-tile, launch-tile,
+                            row-menu-trigger, empty-state, fab, color-swatches and toaster
   layout/                   Universal frame shells: Sidebar (Desktop), BottomNav (Mobile, max 5 items), Topbar
   analytics/                Isolated Recharts rendering structures per module
   finance/                  One page: net worth hero (wallet list, total available, owed each way),
                             then Activity | Wallet | Budget | Debt tabs (one colour each); no Home | Money switch;
                             budget-settings-dialog.tsx edits every standing budget in one place
-  productivity/             Task entry forms and visualization cards
+  productivity/             Task entry forms and visualization cards; picker-overlay.tsx shows every date, duration and
+                            repeat picker above a dialog, date-field.tsx is the form field that opens the date picker
   pwa/                      Service Worker setup toasts, caching, and installation components;
                             push-sync.tsx re-registers this device for reminders on each visit
   settings/                 notification-settings.tsx — reminder switches per device, test, scheduler state;

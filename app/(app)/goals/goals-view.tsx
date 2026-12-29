@@ -15,6 +15,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogFooter,
@@ -24,7 +25,6 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
-  DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -37,17 +37,22 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { DateTimePicker } from "@/components/productivity/DateTimePicker";
+import { IconTile } from "@/components/ui/icon-tile";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Fab } from "@/components/ui/fab";
+import { RowMenuTrigger } from "@/components/ui/row-menu-trigger";
+import { DateField } from "@/components/productivity/date-field";
 import {
   Plus,
   BookOpen,
   Loader2,
   Target,
-  MoreVertical,
   Pencil,
   Trash2,
   CheckSquare,
   Square,
+  NotebookPen,
+  ListChecks,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -187,10 +192,8 @@ export function GoalsView({ initial }: { initial: ServerSnapshot<GoalsData> | nu
   return (
     <div className="module-tone tone-goals p-3 md:p-5 max-w-2xl space-y-3">
       <div className="flex items-center justify-between slide-up stagger-1">
-        <h1 className="text-h1 font-heading tracking-tight flex items-center gap-2">
-          <div className="w-7 h-7 rounded-lg bg-mod-goals-tint flex items-center justify-center">
-            <Target className="w-4 h-4 text-mod-goals" />
-          </div>
+        <h1 className="text-h1 font-heading tracking-tight flex items-center gap-2.5">
+          <IconTile icon={Target} tone="goals" size="md" />
           Goals
         </h1>
         <div className="flex gap-2">
@@ -222,18 +225,13 @@ export function GoalsView({ initial }: { initial: ServerSnapshot<GoalsData> | nu
       </div>
 
       {tab === "goals" && (
-        <div className="space-y-3 slide-up stagger-3">
+        <div className="space-y-3 stagger-list">
           {active.length === 0 ? (
-            <div className="text-center py-12 space-y-2">
-              <div className="w-16 h-16 rounded-2xl bg-mod-goals-tint flex items-center justify-center mx-auto mb-3">
-                <Target className="w-8 h-8 text-mod-goals" />
-              </div>
-              <p className="text-muted-foreground text-sm">No active goals. Set one to get started.</p>
-            </div>
+            <EmptyState icon={Target} tone="goals">No active goals. Set one to get started.</EmptyState>
           ) : (
             active.map((goal) => (
-              <Card key={goal.id} className="card-hover">
-                <CardContent className="p-3 space-y-3">
+              <Card key={goal.id} className="card-hover py-0">
+                <CardContent className="p-4 space-y-3">
                   <div className="flex items-start justify-between gap-2">
                     <div
                       className="flex-1 min-w-0 cursor-pointer"
@@ -245,24 +243,22 @@ export function GoalsView({ initial }: { initial: ServerSnapshot<GoalsData> | nu
                       )}
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
-                      <Badge variant="secondary" className="text-xs">{goal.category}</Badge>
+                      <Badge variant="secondary" className="text-xs capitalize">{goal.category}</Badge>
                       <DropdownMenu>
-                        <DropdownMenuTrigger className="h-7 w-7 inline-flex items-center justify-center rounded-md hover:bg-accent">
-                          <MoreVertical className="w-4 h-4" />
-                        </DropdownMenuTrigger>
+                        <RowMenuTrigger label={`Options for ${goal.title}`} />
                         <DropdownMenuContent align="end">
                           <DropdownMenuItem onClick={() => { setEditGoal(goal); setGoalOpen(true); }}>
-                            <Pencil className="w-4 h-4 mr-2" /> Edit
+                            <Pencil aria-hidden="true" /> Edit
                           </DropdownMenuItem>
                           <DropdownMenuItem onClick={() => setMilestonesGoal(goal)}>
-                            <CheckSquare className="w-4 h-4 mr-2" /> Milestones
+                            <CheckSquare aria-hidden="true" /> Milestones
                           </DropdownMenuItem>
                           <DropdownMenuSeparator />
                           <DropdownMenuItem
-                            className="text-destructive focus:text-destructive"
+                            variant="destructive"
                             onClick={() => setDeleteGoalId(goal.id)}
                           >
-                            <Trash2 className="w-4 h-4 mr-2" /> Delete
+                            <Trash2 aria-hidden="true" /> Delete
                           </DropdownMenuItem>
                         </DropdownMenuContent>
                       </DropdownMenu>
@@ -287,8 +283,8 @@ export function GoalsView({ initial }: { initial: ServerSnapshot<GoalsData> | nu
             <div className="space-y-2">
               <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Completed</p>
               {completed.map((goal) => (
-                <Card key={goal.id} className="opacity-60">
-                  <CardContent className="p-2.5 flex items-center justify-between">
+                <Card key={goal.id} className="py-0 opacity-70">
+                  <CardContent className="px-4 py-2 flex items-center justify-between">
                     <p className="text-sm line-through">{goal.title}</p>
                     <div className="flex items-center gap-2">
                       <Badge className="text-xs">✓ Done</Badge>
@@ -296,7 +292,7 @@ export function GoalsView({ initial }: { initial: ServerSnapshot<GoalsData> | nu
                         type="button"
                         aria-label="Delete goal"
                         onClick={() => setDeleteGoalId(goal.id)}
-                        className="h-6 w-6 inline-flex items-center justify-center rounded text-muted-foreground hover:text-destructive"
+                        className="hit-area h-8 w-8 inline-flex items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-[var(--color-danger-tint)] hover:text-destructive"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -310,14 +306,14 @@ export function GoalsView({ initial }: { initial: ServerSnapshot<GoalsData> | nu
       )}
 
       {tab === "journal" && (
-        <div className="space-y-3 slide-up stagger-3">
+        <div className="space-y-3 stagger-list">
           {!todayEntry ? (
             <Card
-              className="border-dashed card-hover cursor-pointer"
+              className="border-dashed card-hover cursor-pointer py-0"
               onClick={() => { setEditJournal(null); setJournalOpen(true); }}
             >
-              <CardContent className="p-4 text-center space-y-2">
-                <div className="text-3xl">✍️</div>
+              <CardContent className="flex flex-col items-center gap-3 p-6 text-center">
+                <IconTile icon={NotebookPen} tone="goals" size="lg" />
                 <p className="text-sm text-muted-foreground">No journal entry for today. Write one?</p>
               </CardContent>
             </Card>
@@ -341,8 +337,8 @@ export function GoalsView({ initial }: { initial: ServerSnapshot<GoalsData> | nu
           )}
 
           {entries.filter((e) => e.date !== todayISO()).map((entry) => (
-            <Card key={entry.id} className="group relative">
-              <CardContent className="p-3 space-y-2">
+            <Card key={entry.id} className="py-0">
+              <CardContent className="p-4 space-y-1.5">
                 <div className="flex justify-between items-center">
                   <p className="text-xs font-medium text-muted-foreground">{formatDate(entry.date)}</p>
                   <div className="flex items-center gap-1">
@@ -350,19 +346,17 @@ export function GoalsView({ initial }: { initial: ServerSnapshot<GoalsData> | nu
                       <span className="text-lg">{MOODS.find((m) => m.value === entry.mood)?.emoji}</span>
                     )}
                     <DropdownMenu>
-                      <DropdownMenuTrigger className="h-6 w-6 inline-flex items-center justify-center rounded opacity-0 group-hover:opacity-100 transition-opacity hover:bg-accent">
-                        <MoreVertical className="w-3.5 h-3.5" />
-                      </DropdownMenuTrigger>
+                      <RowMenuTrigger label={`Options for the entry of ${formatDate(entry.date)}`} />
                       <DropdownMenuContent align="end">
                         <DropdownMenuItem onClick={() => { setEditJournal(entry); setJournalOpen(true); }}>
-                          <Pencil className="w-4 h-4 mr-2" /> Edit
+                          <Pencil aria-hidden="true" /> Edit
                         </DropdownMenuItem>
                         <DropdownMenuSeparator />
                         <DropdownMenuItem
-                          className="text-destructive focus:text-destructive"
+                          variant="destructive"
                           onClick={() => setDeleteJournalId(entry.id)}
                         >
-                          <Trash2 className="w-4 h-4 mr-2" /> Delete
+                          <Trash2 aria-hidden="true" /> Delete
                         </DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>
@@ -375,14 +369,7 @@ export function GoalsView({ initial }: { initial: ServerSnapshot<GoalsData> | nu
         </div>
       )}
 
-      <button
-        type="button"
-        onClick={() => { setEditGoal(null); setGoalOpen(true); }}
-        className="fixed bottom-20 right-4 md:hidden w-14 h-14 rounded-full bg-brand-action text-white shadow-brand transition-all hover:bg-brand-hover active:scale-95 flex items-center justify-center z-40"
-        aria-label="Add goal"
-      >
-        <Plus className="w-6 h-6" />
-      </button>
+      <Fab label="Add goal" onClick={() => { setEditGoal(null); setGoalOpen(true); }} />
 
       <GoalDialog
         open={goalOpen}
@@ -439,7 +426,6 @@ function GoalDialog({
   const [description, setDescription] = useState("");
   const [category, setCategory] = useState<Goal["category"]>("personal");
   const [targetDate, setTargetDate] = useState("");
-  const [showTargetDatePicker, setShowTargetDatePicker] = useState(false);
   const [progress, setProgress] = useState(0);
   const [saving, setSaving] = useState(false);
 
@@ -506,7 +492,7 @@ function GoalDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="md:max-w-md">
-        <DialogHeader>
+        <DialogHeader icon={Target} tone="goals">
           <DialogTitle>{goal ? "Edit Goal" : "New Goal"}</DialogTitle>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -527,7 +513,9 @@ function GoalDialog({
                   if (isGoalCategory(value)) setCategory(value);
                 }}
               >
-                <SelectTrigger id="goal-category" title="Category"><SelectValue /></SelectTrigger>
+                <SelectTrigger id="goal-category" title="Category">
+                  <SelectValue className="capitalize" />
+                </SelectTrigger>
                 <SelectContent>
                   {["personal", "professional", "health", "financial", "other"].map((c) => (
                     <SelectItem key={c} value={c}>{c.charAt(0).toUpperCase() + c.slice(1)}</SelectItem>
@@ -537,24 +525,12 @@ function GoalDialog({
             </div>
             <div className="space-y-2">
               <Label htmlFor="goal-target-date">Target Date</Label>
-              <Button type="button" variant="outline" className="w-full justify-between" onClick={() => setShowTargetDatePicker(true)}>
-                <span>{targetDate ? formatDate(targetDate) : "Pick target date"}</span>
-                <span className="text-xs text-muted-foreground">{targetDate ? "Change" : "Choose"}</span>
-              </Button>
-              {showTargetDatePicker && (
-                <div className="fixed inset-0 z-[60] flex items-end justify-center bg-[rgba(26,26,46,0.35)] p-3 md:items-center">
-                  <DateTimePicker
-                    initialDate={targetDate ? new Date(`${targetDate}T12:00:00`) : new Date()}
-                    mode="date"
-                    onSave={(date) => {
-                      const next = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
-                      setTargetDate(next)
-                      setShowTargetDatePicker(false)
-                    }}
-                    onCancel={() => setShowTargetDatePicker(false)}
-                  />
-                </div>
-              )}
+              <DateField
+                id="goal-target-date"
+                value={targetDate}
+                onChange={setTargetDate}
+                placeholder="Pick a date"
+              />
             </div>
           </div>
           {goal && (
@@ -684,46 +660,45 @@ function MilestonesDialog({
   return (
     <Dialog open onOpenChange={onClose}>
       <DialogContent className="md:max-w-md">
-        <DialogHeader>
-          <DialogTitle className="text-sm font-semibold line-clamp-1">
-            Milestones — {goal.title}
-          </DialogTitle>
+        <DialogHeader icon={ListChecks} tone="goals">
+          <DialogTitle>Milestones</DialogTitle>
+          <DialogDescription className="line-clamp-1 text-xs">{goal.title}</DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
-          <form onSubmit={addMilestone} className="flex gap-2">
+          <form onSubmit={addMilestone} className="grid grid-cols-[1fr_auto] gap-2 md:grid-cols-[1fr_9.5rem_auto]">
             <Input
               placeholder="Add a milestone…"
               value={newTitle}
               onChange={(e) => setNewTitle(e.target.value)}
-              className="flex-1"
+              className="col-span-2 md:col-span-1"
               autoFocus
             />
             <Input
               type="date"
+              aria-label="Due date"
               value={newDate}
               onChange={(e) => setNewDate(e.target.value)}
-              className="w-36"
             />
-            <Button type="submit" size="sm" disabled={adding || !newTitle.trim()}>
-              <Plus className="w-4 h-4" />
+            <Button type="submit" size="icon" aria-label="Add milestone" disabled={adding || !newTitle.trim()}>
+              <Plus className="w-4 h-4" aria-hidden="true" />
             </Button>
           </form>
 
           {milestones.length === 0 ? (
-            <p className="text-sm text-muted-foreground text-center py-4">No milestones yet.</p>
+            <p className="text-sm text-muted-foreground text-center py-6">No milestones yet.</p>
           ) : (
-            <div className="space-y-1.5">
+            <div className="space-y-1 stagger-list">
               {milestones.map((m) => (
-                <div key={m.id} className="flex items-center gap-2 p-2 rounded-lg hover:bg-accent/50 group">
+                <div key={m.id} className="flex items-center gap-3 py-1.5 pl-2.5 pr-1 rounded-lg transition-colors hover:bg-accent">
                   <button
                     type="button"
                     aria-label={m.completed_at ? "Undo milestone" : "Complete milestone"}
                     onClick={() => toggleMilestone(m)}
-                    className="shrink-0 text-muted-foreground hover:text-primary transition-colors"
+                    className="hit-area shrink-0 rounded text-muted-foreground hover:text-mod-goals transition-colors"
                   >
                     {m.completed_at
-                      ? <CheckSquare className="w-4 h-4 text-primary" />
-                      : <Square className="w-4 h-4" />}
+                      ? <CheckSquare className="mark-pop w-5 h-5 text-mod-goals" />
+                      : <Square className="w-5 h-5" />}
                   </button>
                   <p className={`text-sm flex-1 ${m.completed_at ? "line-through text-muted-foreground" : ""}`}>
                     {m.title}
@@ -735,7 +710,7 @@ function MilestonesDialog({
                     type="button"
                     aria-label="Delete milestone"
                     onClick={() => setDeleteMilestoneId(m.id)}
-                    className="opacity-0 group-hover:opacity-100 transition-opacity shrink-0 h-5 w-5 inline-flex items-center justify-center rounded text-muted-foreground hover:text-destructive"
+                    className="hit-area shrink-0 h-8 w-8 inline-flex items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-[var(--color-danger-tint)] hover:text-destructive"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
@@ -829,19 +804,20 @@ function JournalDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="md:max-w-md">
-        <DialogHeader>
+        <DialogHeader icon={NotebookPen} tone="goals">
           <DialogTitle>{existing ? "Edit Entry" : "Today's Journal"}</DialogTitle>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-2">
             <Label>How are you feeling?</Label>
-            <div className="flex gap-2 flex-wrap">
+            <div className="grid grid-cols-5 gap-1.5">
               {MOODS.map((m) => (
                 <button
                   key={m.value}
                   type="button"
                   onClick={() => setMood(mood === m.value ? null : m.value)}
-                  className={`flex flex-col items-center gap-0.5 p-2 rounded-xl text-center transition-colors ${mood === m.value ? "bg-primary/20 ring-2 ring-primary" : "hover:bg-accent"}`}
+                  aria-pressed={mood === m.value}
+                  className={`tone-goals flex flex-col items-center gap-1 py-2.5 px-1 rounded-lg border text-center transition-[background-color,border-color,transform] active:scale-95 ${mood === m.value ? "border-mod-goals bg-mod-goals-tint" : "border-border hover:bg-accent"}`}
                 >
                   <span className="text-2xl">{m.emoji}</span>
                   <span className="text-xs text-muted-foreground">{m.label}</span>

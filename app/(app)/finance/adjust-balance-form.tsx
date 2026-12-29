@@ -1,5 +1,6 @@
 "use client";
 
+import { SlidersHorizontal } from "lucide-react";
 import { useState, useEffect } from "react";
 import type { PaymentMethod } from "@/lib/types/database";
 import { formatAED } from "@/lib/format";
@@ -74,7 +75,7 @@ export function AdjustBalanceForm({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="md:max-w-md">
-        <DialogHeader>
+        <DialogHeader icon={SlidersHorizontal} tone="finance">
           <DialogTitle>Adjust Balance — {paymentMethod.name}</DialogTitle>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">

@@ -10,7 +10,14 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { ChevronDown, ChevronUp, MoreVertical, Pencil, Power, SlidersHorizontal } from "lucide-react";
+import {
+  ChevronDown,
+  ChevronUp,
+  MoreVertical,
+  Pencil,
+  Power,
+  SlidersHorizontal,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
 
 /**
@@ -73,22 +80,22 @@ export function WalletCard({
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           <DropdownMenuItem className="min-h-11" onClick={onEdit}>
-            <Pencil className="mr-2 size-4" aria-hidden="true" /> Edit wallet
+            <Pencil aria-hidden="true" /> Edit wallet
           </DropdownMenuItem>
           {paymentMethod.is_active && (
             <DropdownMenuItem className="min-h-11" onClick={onAdjust}>
-              <SlidersHorizontal className="mr-2 size-4" aria-hidden="true" /> Adjust balance
+              <SlidersHorizontal aria-hidden="true" /> Adjust balance
             </DropdownMenuItem>
           )}
           <DropdownMenuItem className="min-h-11" disabled={isFirst} onClick={onMoveUp}>
-            <ChevronUp className="mr-2 size-4" aria-hidden="true" /> Move up
+            <ChevronUp aria-hidden="true" /> Move up
           </DropdownMenuItem>
           <DropdownMenuItem className="min-h-11" disabled={isLast} onClick={onMoveDown}>
-            <ChevronDown className="mr-2 size-4" aria-hidden="true" /> Move down
+            <ChevronDown aria-hidden="true" /> Move down
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem className="min-h-11" onClick={onToggleActive}>
-            <Power className="mr-2 size-4" aria-hidden="true" /> {paymentMethod.is_active ? "Deactivate" : "Activate"}
+            <Power aria-hidden="true" /> {paymentMethod.is_active ? "Deactivate" : "Activate"}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

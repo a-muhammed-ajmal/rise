@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
-import { navItems } from "./nav-items";
+import { TONE_CLASS } from "@/components/ui/icon-tile";
+import { isNavActive, navItems } from "./nav-items";
 import {
   Tooltip,
   TooltipContent,
@@ -30,18 +31,19 @@ export function Sidebar() {
       </div>
 
       {/* Nav */}
-      <nav className="flex-1 py-4 space-y-1 px-2">
+      <nav aria-label="Primary navigation" className="flex-1 min-h-0 overflow-y-auto py-4 space-y-1 px-2.5">
         {navItems.map(({ href, label, icon: Icon, tone }) => {
-          const active =
-            pathname === href || (href !== "/" && pathname.startsWith(href));
+          const active = isNavActive(pathname, href);
           return (
             <Tooltip key={href}>
               <TooltipTrigger
                 render={
                   <Link
                     href={href}
+                    aria-current={active ? "page" : undefined}
                     className={cn(
-                      "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-all duration-200 w-full",
+                      "nav-link flex items-center gap-3 rounded-lg px-2 py-[7px] text-sm font-medium transition-colors duration-200 w-full",
+                      TONE_CLASS[tone],
                       active
                         ? "nav-active"
                         : "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
@@ -49,12 +51,8 @@ export function Sidebar() {
                   />
                 }
               >
-                <span
-                  className="shrink-0"
-                  style={active ? undefined : { color: tone }}
-                  aria-hidden="true"
-                >
-                  <Icon className="w-5 h-5" />
+                <span className="nav-icon" aria-hidden="true">
+                  <Icon className="w-[18px] h-[18px]" />
                 </span>
                 <span className="hidden md:block">{label}</span>
               </TooltipTrigger>

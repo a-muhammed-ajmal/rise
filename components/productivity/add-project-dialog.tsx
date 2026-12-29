@@ -1,10 +1,11 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { Pencil } from 'lucide-react'
+import { Pencil, FolderPlus } from "lucide-react"
 import {
   Dialog,
   DialogContent,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
@@ -19,8 +20,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { ColorSwatches } from '@/components/ui/color-swatches'
+import { AREA_META } from '@/lib/area-colors'
 import { PROJECT_COLORS, PROJECT_CATEGORIES } from './task-constants'
-import { cn } from '@/lib/utils'
 import { toast } from 'sonner'
 import { isProjectCategory, type ProjectCategory } from '@/lib/types/database'
 
@@ -69,7 +71,7 @@ export function AddProjectDialog({ open, onOpenChange, defaultCategory = 'defaul
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="md:max-w-md">
-        <DialogHeader>
+        <DialogHeader icon={FolderPlus} tone="tasks">
           <DialogTitle>New Project</DialogTitle>
         </DialogHeader>
 
@@ -95,8 +97,11 @@ export function AddProjectDialog({ open, onOpenChange, defaultCategory = 'defaul
                 if (isProjectCategory(value)) setProjectCategory(value)
               }}
             >
-              <SelectTrigger className="h-9 text-sm">
-                <SelectValue />
+              <SelectTrigger>
+                <SelectValue>
+                  <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: AREA_META[projectCategory].color }} />
+                  {AREA_META[projectCategory].label}
+                </SelectValue>
               </SelectTrigger>
               <SelectContent>
                 {PROJECT_CATEGORIES.map((cat) => (
@@ -113,23 +118,7 @@ export function AddProjectDialog({ open, onOpenChange, defaultCategory = 'defaul
 
           <div className="space-y-2">
             <Label>Color</Label>
-            <div className="flex gap-2 flex-wrap">
-              {PROJECT_COLORS.map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  aria-label={`Color ${c}`}
-                  onClick={() => setProjectColor(c)}
-                  className={cn(
-                    'w-7 h-7 rounded-full transition-transform',
-                    projectColor === c
-                      ? 'scale-125 ring-2 ring-offset-2 ring-current'
-                      : 'hover:scale-110'
-                  )}
-                  style={{ backgroundColor: c }}
-                />
-              ))}
-            </div>
+            <ColorSwatches colors={PROJECT_COLORS} value={projectColor} onChange={setProjectColor} />
           </div>
 
           <div className="space-y-2">
@@ -143,23 +132,14 @@ export function AddProjectDialog({ open, onOpenChange, defaultCategory = 'defaul
             />
           </div>
 
-          <div className="flex justify-end gap-2 pt-1 border-t border-border">
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => onOpenChange(false)}
-            >
+          <DialogFooter>
+            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
-            <Button
-              type="submit"
-              size="sm"
-              disabled={saving || !projectName.trim()}
-            >
+            <Button type="submit" disabled={saving || !projectName.trim()}>
               {saving ? 'Creating…' : 'Create Project'}
             </Button>
-          </div>
+          </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>

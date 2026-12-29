@@ -2,7 +2,7 @@
 
 import { createClient } from "@/lib/supabase/client";
 import { currentUserId } from "@/lib/supabase/current-user";
-import { useEffect, useState, useRef } from "react";
+import { type ElementType, useEffect, useState, useRef } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -20,7 +20,7 @@ import {
   LogOut,
   CheckSquare,
   Heart,
-  DollarSign,
+  Wallet,
   Target,
   Users,
   BookOpen,
@@ -30,10 +30,10 @@ import {
   Loader2,
 } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { IconTile, type Tone } from "@/components/ui/icon-tile";
 import { RiseLogo } from "@/components/brand/rise-logo";
 import { NotificationSettings } from "@/components/settings/notification-settings";
 import Link from "next/link";
-import { cn } from "@/lib/utils";
 import { signOut } from "@/lib/sign-out";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -43,15 +43,21 @@ import { isFreshSnapshot, type ServerSnapshot } from "@/lib/data/snapshot";
 import { AVATAR_MIME_EXTENSIONS, MAX_AVATAR_BYTES } from "@/lib/avatar";
 import { shrinkAvatar } from "@/lib/avatar-image";
 
-const MODULES = [
-  { href: "/productivity", label: "Productivity", description: "Tasks, projects, kanban",          icon: CheckSquare, iconCls: "text-mod-tasks",    bgCls: "bg-mod-tasks-tint" },
-  { href: "/finance",      label: "Finance",      description: "Transactions, budgets, wallets",   icon: DollarSign,  iconCls: "text-mod-finance",  bgCls: "bg-mod-finance-tint" },
-  { href: "/wellness",     label: "Wellness",     description: "Habits, streaks, focus timer",     icon: Heart,       iconCls: "text-mod-wellness", bgCls: "bg-mod-wellness-tint" },
-  { href: "/goals",        label: "Goals",        description: "Goals, milestones, journal",       icon: Target,      iconCls: "text-mod-goals",    bgCls: "bg-mod-goals-tint" },
-  { href: "/crm",          label: "CRM",          description: "Contacts, pipeline, interactions", icon: Users,       iconCls: "text-mod-crm",      bgCls: "bg-mod-crm-tint" },
-  { href: "/knowledge",    label: "Knowledge",    description: "Notes, links, documents",          icon: BookOpen,    iconCls: "text-mod-knowledge", bgCls: "bg-mod-knowledge-tint" },
-  { href: "/assistant",    label: "AI Assistant", description: "Gemini chat with tool access",     icon: RiseLogo,    iconCls: "",                      bgCls: "bg-brand-tint" },
-  { href: "/analytics",    label: "Analytics",    description: "Charts across all modules",        icon: BarChart2,   iconCls: "text-mod-tasks",    bgCls: "bg-mod-tasks-tint" },
+const MODULES: {
+  href: string;
+  label: string;
+  description: string;
+  icon: ElementType;
+  tone: Tone;
+}[] = [
+  { href: "/productivity", label: "Productivity", description: "Tasks, projects, kanban",          icon: CheckSquare, tone: "tasks" },
+  { href: "/finance",      label: "Finance",      description: "Transactions, budgets, wallets",   icon: Wallet,      tone: "finance" },
+  { href: "/wellness",     label: "Wellness",     description: "Habits, streaks, focus timer",     icon: Heart,       tone: "wellness" },
+  { href: "/goals",        label: "Goals",        description: "Goals, milestones, journal",       icon: Target,      tone: "goals" },
+  { href: "/crm",          label: "CRM",          description: "Contacts, pipeline, interactions", icon: Users,       tone: "crm" },
+  { href: "/knowledge",    label: "Knowledge",    description: "Notes, links, documents",          icon: BookOpen,    tone: "knowledge" },
+  { href: "/assistant",    label: "AI Assistant", description: "Gemini chat with tool access",     icon: RiseLogo,    tone: "brand" },
+  { href: "/analytics",    label: "Analytics",    description: "Charts across all modules",        icon: BarChart2,   tone: "info" },
 ];
 
 export function SettingsView({
@@ -234,9 +240,7 @@ export function SettingsView({
   return (
     <div className="module-tone tone-brand p-3 md:p-5 max-w-2xl space-y-5">
       <h1 className="text-h1 font-heading tracking-tight flex items-center gap-2 slide-up stagger-1">
-        <div className="w-7 h-7 rounded-lg bg-accent flex items-center justify-center">
-          <Settings className="w-4 h-4 text-muted-foreground" />
-        </div>
+        <IconTile icon={Settings} tone="neutral" size="md" />
         Settings
       </h1>
 
@@ -429,9 +433,7 @@ export function SettingsView({
                   href={mod.href}
                   className="flex items-start gap-2.5 p-2.5 rounded-xl border border-border hover:border-primary/30 hover:bg-accent/50 transition-colors group"
                 >
-                  <div className={cn("w-7 h-7 rounded-lg flex items-center justify-center shrink-0 mt-0.5", mod.bgCls)}>
-                    <Icon className={cn("w-3.5 h-3.5", mod.iconCls)} aria-hidden="true" />
-                  </div>
+                  <IconTile icon={Icon} tone={mod.tone} className="mt-0.5" />
                   <div className="min-w-0">
                     <p className="text-sm font-medium leading-tight group-hover:text-primary transition-colors">{mod.label}</p>
                     <p className="text-xs text-muted-foreground mt-0.5 leading-tight">{mod.description}</p>

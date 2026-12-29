@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { NothingAppearsGuide } from "@/components/settings/phone-setup";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardTitle } from "@/components/ui/card";
+import { IconTile } from "@/components/ui/icon-tile";
 import { usePushSubscription } from "@/lib/hooks/use-push-subscription";
 import {
   hideReminderPrompt,
@@ -111,13 +112,8 @@ function ReminderPromptCard({ onClose }: { onClose: () => void }) {
     >
       <CardContent className="space-y-3">
         <div className="space-y-1" role="status">
-          <CardTitle className="flex items-center gap-2 text-base">
-            <span
-              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-brand-tint"
-              aria-hidden="true"
-            >
-              <Icon className="h-3.5 w-3.5 text-brand-text" />
-            </span>
+          <CardTitle className="flex items-center gap-2.5 text-base">
+            <IconTile icon={Icon} tone="brand" />
             {title}
           </CardTitle>
           <p className="text-sm text-muted-foreground">{detail}</p>

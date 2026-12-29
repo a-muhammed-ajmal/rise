@@ -4,20 +4,22 @@ import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "@/lib/utils"
 
 const buttonVariants = cva(
-  "group/button inline-flex shrink-0 items-center justify-center rounded-sm border-[1.5px] border-transparent bg-clip-padding text-sm font-semibold whitespace-nowrap transition-[color,background-color,border-color,transform] duration-150 outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/20 active:scale-95 disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "group/button inline-flex shrink-0 items-center justify-center rounded-md border border-transparent text-sm font-semibold whitespace-nowrap transition-[color,background-color,border-color,box-shadow,transform,filter] duration-150 outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/20 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
         default:
-          "border-[var(--border-brand)] bg-primary text-primary-foreground shadow-sm hover:bg-brand-hover active:shadow-none",
+          "btn-solid tone-brand",
         outline:
-          "border-input bg-background hover:border-[var(--border-focus)] hover:text-foreground active:border-[var(--border-focus)] aria-expanded:bg-muted aria-expanded:text-foreground",
+          "border-input bg-card shadow-xs hover:border-[var(--border-brand)] hover:bg-accent hover:text-accent-foreground active:border-[var(--border-focus)] aria-expanded:bg-accent aria-expanded:text-accent-foreground",
         secondary:
-          "border-border bg-secondary text-secondary-foreground hover:border-[var(--border-focus)] aria-expanded:bg-secondary aria-expanded:text-secondary-foreground",
+          "border-border bg-secondary text-secondary-foreground hover:border-[var(--border-brand)] aria-expanded:bg-secondary aria-expanded:text-secondary-foreground",
         ghost:
           "hover:bg-accent hover:text-accent-foreground aria-expanded:bg-accent aria-expanded:text-accent-foreground",
         destructive:
           "border-[color-mix(in_srgb,var(--destructive)_30%,transparent)] bg-destructive/10 text-destructive hover:bg-destructive/20 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:hover:bg-destructive/30 dark:focus-visible:ring-destructive/40",
+        /** The one button that carries out a destructive step, inside its confirmation. */
+        danger: "btn-solid tone-danger focus-visible:border-destructive/40 focus-visible:ring-destructive/25",
         link: "text-brand-text underline-offset-4 hover:underline",
       },
       size: {
