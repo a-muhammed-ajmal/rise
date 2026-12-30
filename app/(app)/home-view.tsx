@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import Link from "next/link";
 import { Heart, Mail, Phone, Target, Users, Wallet } from "lucide-react";
 
@@ -84,6 +85,13 @@ export function HomeView({
   ).length;
 
   const netWorth = money?.data.netWorth ?? null;
+  const habitsValue = `${completedHabits}/${habits.length}`;
+  const netWorthValue = netWorth ? formatAmount(netWorth.netWorth) : "—";
+  // The longest figure sets one text size for all three tiles (.home-stats in
+  // globals.css), so they always match. The live task count is never longest.
+  const statStyle: CSSProperties & Record<"--stat-chars", number> = {
+    "--stat-chars": Math.max(5, habitsValue.length, netWorthValue.length),
+  };
 
   return (
     <PageShell>
@@ -95,29 +103,27 @@ export function HomeView({
       <ReminderPrompt />
 
       <TodayDataProvider initial={{ tasks, projects }}>
-        {/* Quick stats — three readable summaries on every screen */}
-        <div className="grid grid-cols-3 gap-2 md:gap-4 slide-up stagger-2">
+        {/* Quick stats — three matching tiles: icon, label, figure, caption */}
+        <div
+          className="home-stats grid grid-cols-3 gap-2 md:gap-4 slide-up stagger-2"
+          style={statStyle}
+        >
           <TasksStatCard />
           <StatCard
             href="/wellness"
             label="Habits"
             icon={Heart}
             accent="wellness"
-            value={`${completedHabits}/${habits.length}`}
-            progress={
-              habits.length > 0
-                ? (completedHabits / habits.length) * 100
-                : 0
-            }
+            value={habitsValue}
+            caption={habits.length > 0 ? "Done today" : "None today"}
           />
           <StatCard
             href="/finance"
             label="Net worth"
             icon={Wallet}
             accent="finance"
-            prefix={netWorth ? "AED" : undefined}
-            value={netWorth ? formatAmount(netWorth.netWorth) : "—"}
-            valueSize="amount"
+            value={netWorthValue}
+            caption={netWorth ? "AED" : "Unavailable"}
           />
         </div>
 

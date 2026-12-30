@@ -19,20 +19,20 @@ export default function DashboardLoading() {
           <div className="h-3 w-40 rounded skeleton" />
           <div className="h-8 w-52 rounded-lg skeleton" />
         </div>
-        <div className="h-12 rounded-lg skeleton" />
+        <div className="h-[76px] rounded-lg skeleton" />
       </div>
 
       {/* Quick stats — same 3-up grid as the live page */}
       <div className="grid grid-cols-3 gap-2 md:gap-4">
         {[1, 2, 3].map((i) => (
-          <div key={i} className="h-24 rounded-lg skeleton" />
+          <div key={i} className="h-32 md:h-24 rounded-lg skeleton" />
         ))}
       </div>
 
       {/* Focus + Tasks | Habits + Needs attention */}
       <div className="grid items-start gap-6 md:grid-cols-[repeat(auto-fit,minmax(min(100%,20rem),1fr))]">
         <div className="space-y-6">
-          <div className="h-36 rounded-lg skeleton" />
+          <div className="h-11 rounded-lg skeleton" />
           <div className="h-64 rounded-lg skeleton" />
         </div>
         <div className="space-y-6">

@@ -20,7 +20,7 @@ describe("quoteForDay", () => {
     expect(quoteForDay("1969-12-31").length).toBeGreaterThan(0);
   });
 
-  it("carries no emoji — the icon beside it replaces them", () => {
+  it("carries no emoji", () => {
     const emoji = /\p{Extended_Pictographic}/u;
     for (let i = 0; i < 120; i++) {
       const day = new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10);
@@ -30,11 +30,32 @@ describe("quoteForDay", () => {
 });
 
 describe("MotivationalQuote", () => {
-  it("shows the given day's quote in a labelled region", () => {
+  const region = () => screen.getByRole("region", { name: "Daily motivation" });
+
+  it("gives screen readers the day's quote as one sentence", () => {
     render(<MotivationalQuote date="2026-11-24" />);
-    expect(
-      screen.getByRole("region", { name: "Daily motivation" }).textContent,
-    ).toBe(quoteForDay("2026-11-24"));
+    expect(region().querySelector(".sr-only")?.textContent).toBe(
+      quoteForDay("2026-11-24"),
+    );
+  });
+
+  it("brings the same words in one after another, hidden from screen readers", () => {
+    render(<MotivationalQuote date="2026-11-24" />);
+    const words = [
+      ...region().querySelectorAll<HTMLElement>(".home-quote__word"),
+    ];
+    expect(words.map((w) => w.textContent).join(" ")).toBe(
+      quoteForDay("2026-11-24"),
+    );
+    const delays = words.map((w) => parseInt(w.style.animationDelay, 10));
+    expect(delays).toEqual([...delays].sort((a, b) => a - b));
+    expect(new Set(delays).size).toBe(words.length);
+    expect(words[0].closest("[aria-hidden='true']")).not.toBeNull();
+  });
+
+  it("has no quotation-mark icon", () => {
+    render(<MotivationalQuote date="2026-11-24" />);
+    expect(region().querySelector("svg")).toBeNull();
   });
 
   it("defaults to today's Dubai date", () => {
@@ -42,8 +63,8 @@ describe("MotivationalQuote", () => {
     // 21:00 UTC on the 23rd is already the 24th in Dubai.
     vi.setSystemTime(new Date("2026-11-23T21:00:00Z"));
     render(<MotivationalQuote />);
-    expect(
-      screen.getByRole("region", { name: "Daily motivation" }).textContent,
-    ).toBe(quoteForDay("2026-11-24"));
+    expect(region().querySelector(".sr-only")?.textContent).toBe(
+      quoteForDay("2026-11-24"),
+    );
   });
 });

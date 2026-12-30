@@ -55,6 +55,7 @@ vi.mock("@/components/dashboard/today-data-provider", () => ({
   useTodayData: () => todayData,
 }));
 
+import { FocusTasksSection } from "./focus-tasks-section";
 import { TasksDashboardSection } from "./tasks-dashboard-section";
 import { TasksStatCard } from "./tasks-stat-card";
 import { MoneyAttentionCard } from "./money-attention-card";
@@ -209,6 +210,50 @@ describe("TasksDashboardSection", () => {
   });
 });
 
+// ─── Today's Focus ───────────────────────────────────────────────────────────
+
+describe("FocusTasksSection", () => {
+  it("is one line with a link when no focus task is chosen", () => {
+    withTasks([task("t1", "Regular task", TODAY)]);
+    render(<FocusTasksSection />);
+    expect(
+      screen
+        .getByRole("link", { name: "Choose today's focus" })
+        .getAttribute("href"),
+    ).toBe("/productivity");
+    expect(screen.queryByText("0/3")).toBeNull();
+  });
+
+  it("shows the card with its count once a task is chosen", () => {
+    withTasks([
+      task("f1", "Focus task", TODAY, { is_focus: true, focus_date: TODAY }),
+    ]);
+    render(<FocusTasksSection />);
+    expect(screen.getByText("Focus task")).toBeDefined();
+    expect(screen.getByText("1/3")).toBeDefined();
+    expect(screen.queryByText("Choose today's focus")).toBeNull();
+  });
+
+  it("ignores a focus left over from another day", () => {
+    withTasks([
+      task("f1", "Old focus", TODAY, {
+        is_focus: true,
+        focus_date: "2026-11-23",
+      }),
+    ]);
+    render(<FocusTasksSection />);
+    expect(screen.queryByText("Old focus")).toBeNull();
+    expect(screen.getByText("Choose today's focus")).toBeDefined();
+  });
+
+  it("holds one line while the list loads", () => {
+    withTasks([], true);
+    render(<FocusTasksSection />);
+    expect(screen.getByRole("status").textContent).toBe("Loading focus tasks");
+    expect(screen.queryByText("Choose today's focus")).toBeNull();
+  });
+});
+
 // ─── Tasks tile ──────────────────────────────────────────────────────────────
 
 describe("TasksStatCard", () => {
@@ -225,12 +270,19 @@ describe("TasksStatCard", () => {
     );
   });
 
-  it("reads all clear when nothing is overdue", () => {
+  it("says the tasks are due today when nothing is overdue", () => {
     withTasks([task("t1", "Today", TODAY)]);
     render(<TasksStatCard />);
-    expect(screen.getByText("all clear").className).toContain(
+    expect(screen.getByText("Due today").className).toContain(
       "text-muted-foreground",
     );
+  });
+
+  it("reads all clear only when there is nothing to do", () => {
+    withTasks([]);
+    render(<TasksStatCard />);
+    expect(screen.getByText("0")).toBeDefined();
+    expect(screen.getByText("All clear")).toBeDefined();
   });
 
   it("shows a placeholder while the list loads", () => {

@@ -3,7 +3,7 @@
 import { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
-import { Star, Loader2 } from "lucide-react";
+import { ChevronRight, Star } from "lucide-react";
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -77,51 +77,51 @@ export function FocusTasksSection() {
     [createTask],
   );
 
+  // The popup stays outside the card: unfocusing the last task from inside it
+  // swaps the card for the one-line link, and must not close the popup.
   return (
-    <Card className="home-card tone-tasks slide-up stagger-1" aria-label="Today's focus">
-      <CardHeader className="flex flex-row items-center justify-between gap-3">
-        <CardTitle className="flex items-center gap-2.5 text-base font-semibold">
-          <IconTile icon={Star} tone="tasks" />
-          Today&apos;s Focus
-        </CardTitle>
+    <>
+      {loading ? (
+        <div role="status" aria-busy="true">
+          <Skeleton className="h-11 w-full rounded-lg" />
+          <span className="sr-only">Loading focus tasks</span>
+        </div>
+      ) : focusTasks.length === 0 ? (
+        <Link
+          href="/productivity"
+          className="tone-tasks home-focus-empty slide-up stagger-1 flex min-h-11 items-center gap-2.5 rounded-lg border border-dashed px-3 text-sm font-medium text-muted-foreground"
+        >
+          <Star className="size-4 shrink-0 text-mod-tasks" aria-hidden="true" />
+          <span className="min-w-0 flex-1">Choose today&apos;s focus</span>
+          <ChevronRight className="size-4 shrink-0" aria-hidden="true" />
+        </Link>
+      ) : (
+        <Card className="home-card tone-tasks slide-up stagger-1" aria-label="Today's focus">
+          <CardHeader className="flex flex-row items-center justify-between gap-3">
+            <CardTitle className="flex items-center gap-2.5 text-base font-semibold">
+              <IconTile icon={Star} tone="tasks" />
+              Today&apos;s Focus
+            </CardTitle>
 
-        <span className="text-xs font-medium text-muted-foreground">
-          {focusTasks.length}/{MAX_FOCUS_TASKS}
-        </span>
-      </CardHeader>
+            <span className="text-xs font-medium text-muted-foreground">
+              {focusTasks.length}/{MAX_FOCUS_TASKS}
+            </span>
+          </CardHeader>
 
-      <CardContent className="space-y-2">
-        {loading ? (
-          <div className="space-y-2" role="status" aria-live="polite" aria-busy="true">
-            <div className="flex items-center justify-center py-4">
-              <Loader2 className="h-5 w-5 animate-spin text-mod-tasks" aria-hidden="true" />
-              <span className="sr-only">Loading focus tasks</span>
-            </div>
-            <Skeleton className="h-12 w-full rounded-xl" />
-            <Skeleton className="h-12 w-full rounded-xl" />
-          </div>
-        ) : focusTasks.length === 0 ? (
-          <div className="space-y-3">
-            <p className="text-sm text-muted-foreground">
-              Choose up to 3 tasks to focus on today.
-            </p>
-            <Link href="/productivity" className="home-cta inline-flex min-h-11 items-center gap-2 rounded-md px-4 text-sm font-medium">
-              <Star className="size-4" aria-hidden="true" /> Choose focus tasks
-            </Link>
-          </div>
-        ) : (
-          focusTasks.map((task) => (
-            <TaskCard
-              key={task.id}
-              task={task}
-              onComplete={handleComplete}
-              onOpenDetail={openDetail}
-              projectName={task.project_id ? projectNameById.get(task.project_id) ?? null : null}
-              view="list"
-            />
-          ))
-        )}
-      </CardContent>
+          <CardContent className="space-y-2">
+            {focusTasks.map((task) => (
+              <TaskCard
+                key={task.id}
+                task={task}
+                onComplete={handleComplete}
+                onOpenDetail={openDetail}
+                projectName={task.project_id ? projectNameById.get(task.project_id) ?? null : null}
+                view="list"
+              />
+            ))}
+          </CardContent>
+        </Card>
+      )}
 
       {detailTask && (
         <TaskPopup
@@ -133,7 +133,7 @@ export function FocusTasksSection() {
           refresh={refresh}
         />
       )}
-    </Card>
+    </>
   );
 }
 

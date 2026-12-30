@@ -30,10 +30,16 @@ export function TasksStatCard() {
       icon={CheckSquare}
       accent="tasks"
       value={loading ? "—" : String(total)}
-      context={
-        loading ? "Loading" : overdue > 0 ? `${overdue} overdue` : "all clear"
+      caption={
+        loading
+          ? "Loading"
+          : overdue > 0
+            ? `${overdue} overdue`
+            : total > 0
+              ? "Due today"
+              : "All clear"
       }
-      contextTone={!loading && overdue > 0 ? "danger" : "muted"}
+      captionTone={!loading && overdue > 0 ? "danger" : "muted"}
     />
   );
 }

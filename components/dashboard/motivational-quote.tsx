@@ -1,11 +1,12 @@
-import { Quote } from "lucide-react"
+import { Fragment } from "react"
 
 import { todayISO } from "@/lib/format"
+import { cn } from "@/lib/utils"
 
 // One line of motivation under the Home greeting. It is the same all day and
 // changes at Dubai midnight: the quote is picked from the Dubai calendar date,
 // so the server render and the browser always agree and nothing re-renders on
-// a timer. The small icon beside it replaces the emoji the lines used to carry.
+// a timer. The motion is CSS only (app/globals.css, "Daily quote").
 
 const QUOTES: readonly string[] = [
   "Strength is built by facing discomfort.",
@@ -98,21 +99,38 @@ export function quoteForDay(isoDate: string): string {
   return QUOTES[index]
 }
 
+/** The first word waits for the panel to arrive; each one after follows this much later. */
+const FIRST_WORD_MS = 250
+const WORD_STEP_MS = 130
+
 export function MotivationalQuote({ date }: { date?: string }) {
   const quote = quoteForDay(date ?? todayISO())
+  const words = quote.split(" ")
 
   return (
     <section
       aria-label="Daily motivation"
-      className="home-quote slide-up stagger-1 flex items-center gap-3 rounded-lg border-[1.5px] px-3 py-2.5"
+      className="home-quote slide-up stagger-1 flex items-stretch gap-3 rounded-lg p-4"
     >
-      <span
-        className="home-quote__icon relative z-10 flex size-7 shrink-0 items-center justify-center rounded-md"
-        aria-hidden="true"
-      >
-        <Quote className="size-3.5" aria-hidden="true" />
-      </span>
-      <p className="relative z-10 text-sm font-medium leading-relaxed text-foreground/80">{quote}</p>
+      <span className="home-quote__light" aria-hidden="true" />
+      <span className="home-quote__bar" aria-hidden="true" />
+      {/* Read once as a sentence; the animated words are for the eye only. */}
+      <p className="sr-only">{quote}</p>
+      <p className="relative min-w-0 text-base font-medium leading-snug" aria-hidden="true">
+        {words.map((word, i) => (
+          <Fragment key={i}>
+            <span
+              className={cn(
+                "home-quote__word",
+                i === words.length - 1 && "home-quote__word--last",
+              )}
+              style={{ animationDelay: `${FIRST_WORD_MS + i * WORD_STEP_MS}ms` }}
+            >
+              {word}
+            </span>{" "}
+          </Fragment>
+        ))}
+      </p>
     </section>
   )
 }
