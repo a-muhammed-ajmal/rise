@@ -126,6 +126,37 @@ export async function countCompletedFocus(
   return count ?? 0;
 }
 
+export type TaskCounts = {
+  /** Finished today, of the tasks due today or overdue. */
+  doneToday: number;
+  /** Every open task, whatever its date. */
+  open: number;
+};
+
+/** The counts behind Home's Tasks and All tasks tiles. No rows are loaded. */
+export async function loadTaskCounts(
+  supabase: SupabaseClient<Database>,
+  today: string,
+): Promise<TaskCounts> {
+  const [done, open] = await Promise.all([
+    supabase
+      .from("tasks")
+      .select("id", { count: "exact", head: true })
+      .is("deleted_at", null)
+      .eq("status", "done")
+      .lte("due_date", today)
+      .gte("completed_at", dubaiDayStart(today)),
+    supabase
+      .from("tasks")
+      .select("id", { count: "exact", head: true })
+      .is("deleted_at", null)
+      .neq("status", "done"),
+  ]);
+  if (done.error) throw new Error(done.error.message);
+  if (open.error) throw new Error(open.error.message);
+  return { doneToday: done.count ?? 0, open: open.count ?? 0 };
+}
+
 /**
  * The initial task snapshot records which view it answers, so a hook asked for
  * a different filter or project never mistakes it for its own data.

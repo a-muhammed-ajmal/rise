@@ -9,6 +9,7 @@ import {
 import type { ReactNode } from "react";
 import type { Habit, Task } from "@/lib/types/database";
 import type { AttentionItem } from "@/lib/finance/attention";
+import type { HomeMoney } from "@/lib/data/home";
 
 // ─── Mocks ───────────────────────────────────────────────────────────────────
 
@@ -49,6 +50,7 @@ vi.mock("sonner", () => ({
 type TodayData = {
   tasks: { tasks: Task[]; loading: boolean } & Record<string, unknown>;
   projects: { projects: { id: string; name: string }[] };
+  counts?: { doneToday: number; dueToday: number; open: number } | null;
 };
 let todayData: TodayData;
 vi.mock("@/components/dashboard/today-data-provider", () => ({
@@ -57,7 +59,8 @@ vi.mock("@/components/dashboard/today-data-provider", () => ({
 
 import { FocusTasksSection } from "./focus-tasks-section";
 import { TasksDashboardSection } from "./tasks-dashboard-section";
-import { TasksStatCard } from "./tasks-stat-card";
+import { AllTasksStatCard, TasksStatCard } from "./task-stat-cards";
+import { MoneyDropdown } from "./money-dropdown";
 import { MoneyAttentionCard } from "./money-attention-card";
 import { HabitDashboardSection } from "@/components/wellness/habit-dashboard-section";
 
@@ -254,42 +257,108 @@ describe("FocusTasksSection", () => {
   });
 });
 
-// ─── Tasks tile ──────────────────────────────────────────────────────────────
+// ─── Task tiles ──────────────────────────────────────────────────────────────
 
-describe("TasksStatCard", () => {
-  it("counts every task in the list and flags the overdue ones", () => {
-    withTasks([
-      task("f1", "Focus", TODAY, { is_focus: true, focus_date: TODAY }),
-      task("t1", "Today", TODAY),
-      task("o1", "Late", "2026-11-23"),
-    ]);
-    render(<TasksStatCard />);
-    expect(screen.getByText("3")).toBeDefined();
-    expect(screen.getByText("1 overdue").className).toContain(
-      "text-destructive",
-    );
-  });
-
-  it("says the tasks are due today when nothing is overdue", () => {
-    withTasks([task("t1", "Today", TODAY)]);
-    render(<TasksStatCard />);
-    expect(screen.getByText("Due today").className).toContain(
-      "text-muted-foreground",
-    );
-  });
-
-  it("reads all clear only when there is nothing to do", () => {
+describe("Task tiles", () => {
+  it("shows today's tasks as done / total, and every open task", () => {
     withTasks([]);
-    render(<TasksStatCard />);
-    expect(screen.getByText("0")).toBeDefined();
-    expect(screen.getByText("All clear")).toBeDefined();
+    todayData.counts = { doneToday: 1, dueToday: 4, open: 11 };
+    render(
+      <>
+        <TasksStatCard />
+        <AllTasksStatCard />
+      </>,
+    );
+    expect(screen.getAllByRole("link").map((l) => l.textContent)).toEqual([
+      "Tasks1/5",
+      "All tasks11",
+    ]);
   });
 
-  it("shows a placeholder while the list loads", () => {
+  it("shows a dash, not a zero, until the counts are known", () => {
     withTasks([], true);
-    render(<TasksStatCard />);
-    expect(screen.getByText("—")).toBeDefined();
-    expect(screen.getByText("Loading")).toBeDefined();
+    todayData.counts = null;
+    render(
+      <>
+        <TasksStatCard />
+        <AllTasksStatCard />
+      </>,
+    );
+    expect(screen.getAllByText("—")).toHaveLength(2);
+  });
+});
+
+// ─── Net worth dropdown ──────────────────────────────────────────────────────
+
+describe("MoneyDropdown", () => {
+  const money: HomeMoney = {
+    netWorth: {
+      walletBalance: 1250.5,
+      owedToYou: 300,
+      youOwe: 100,
+      netWorth: 1450.5,
+      owedToYouCount: 1,
+      youOweCount: 1,
+    },
+    wallets: [
+      { id: "w1", name: "Cash", balance: 250.5, color: "#047857" },
+      { id: "w2", name: "Bank", balance: 1000, color: null },
+    ],
+    debts: [
+      { id: "d1", creditor: "Ahmed", type: "they_owe", amount: 300, due_date: null },
+      { id: "d2", creditor: "Landlord", type: "i_owe", amount: 100, due_date: "2026-11-20" },
+    ],
+    attention: [],
+  };
+
+  it("starts closed, with only the net worth showing", () => {
+    render(<MoneyDropdown money={money} today={TODAY} />);
+    const button = screen.getByRole("button", { name: /Net worth/ });
+    expect(button.getAttribute("aria-expanded")).toBe("false");
+    expect(button.textContent).toContain("1,450.50");
+    expect(screen.queryByText("Ahmed")).toBeNull();
+  });
+
+  it("opens to the wallets, what was lent, what was borrowed and the total", () => {
+    render(<MoneyDropdown money={money} today={TODAY} />);
+    fireEvent.click(screen.getByRole("button", { name: /Net worth/ }));
+
+    const cash = screen.getByRole("region", { name: "Available cash" });
+    expect(cash.textContent).toContain("1,250.50");
+    expect(cash.textContent).toContain("Cash250.50");
+    expect(cash.textContent).toContain("Bank1,000.00");
+
+    const lent = screen.getByRole("region", { name: "Lent, owed to you" });
+    expect(lent.textContent).toContain("+300.00");
+    expect(lent.textContent).toContain("Ahmed");
+    expect(lent.textContent).not.toContain("Landlord");
+
+    const borrowed = screen.getByRole("region", { name: "Borrowed, you owe" });
+    expect(borrowed.textContent).toContain("−100.00");
+    expect(borrowed.textContent).toContain("Landlord");
+    expect(borrowed.textContent).toContain("Overdue 20/11/2026");
+
+    expect(screen.getByText("Total net worth").parentElement?.textContent).toContain("1,450.50");
+    expect(screen.getByRole("link", { name: "Open Finance" }).getAttribute("href")).toBe("/finance");
+  });
+
+  it("puts no sign on a zero and lists nobody", () => {
+    render(
+      <MoneyDropdown
+        money={{ ...money, debts: [], netWorth: { ...money.netWorth, owedToYou: 0, youOwe: 0 } }}
+        today={TODAY}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Net worth/ }));
+    expect(screen.getByRole("region", { name: "Lent, owed to you" }).textContent).toBe(
+      "Lent, owed to you0.00",
+    );
+  });
+
+  it("says so when the money could not be loaded", () => {
+    render(<MoneyDropdown money={null} today={TODAY} />);
+    expect(screen.getByRole("link").textContent).toBe("Net worthUnavailable");
+    expect(screen.queryByRole("button")).toBeNull();
   });
 });
 

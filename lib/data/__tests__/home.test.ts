@@ -116,6 +116,38 @@ describe("loadHomeMoney", () => {
     expect(callsOf("budgets")).toContainEqual(["is", ["deleted_at", null]]);
   });
 
+  it("lists each wallet and open debt behind the net worth, soonest due first", async () => {
+    const debt = (id: string, due_date: string | null) => ({
+      id,
+      creditor: id,
+      type: "i_owe",
+      amount: 10,
+      due_date,
+      paid_at: null,
+      deleted_at: null,
+    });
+    const wallet = { id: "w1", name: "Cash", balance: 50, color: "#047857" };
+    const { client, callsOf } = mockClient({
+      payment_methods: { data: [wallet] },
+      debts: { data: [debt("none", null), debt("late", "2026-12-20"), debt("soon", "2026-12-01")] },
+      budgets: { data: [] },
+    });
+    const money = await loadHomeMoney(client, TODAY);
+    expect(money.wallets).toEqual([wallet]);
+    expect(money.debts.map((d) => d.id)).toEqual(["soon", "late", "none"]);
+    expect(money.debts[0]).toEqual({
+      id: "soon",
+      creditor: "soon",
+      type: "i_owe",
+      amount: 10,
+      due_date: "2026-12-01",
+    });
+    expect(callsOf("payment_methods")).toContainEqual([
+      "order",
+      ["display_order", { ascending: true }],
+    ]);
+  });
+
   it("skips the transactions query when there are no budgets", async () => {
     const { client, count } = mockClient({
       payment_methods: { data: [] },

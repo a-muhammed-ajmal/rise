@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Database } from "@/lib/types/database";
+import type { Database, Debt, PaymentMethod } from "@/lib/types/database";
 import { needsAttention, type AttentionItem } from "@/lib/finance/attention";
 import {
   budgetLines,
@@ -8,19 +8,27 @@ import {
   type BudgetRow,
   type SpendRow,
 } from "@/lib/finance/budgets";
+import { sortByDueDate } from "@/lib/finance/debts";
 import {
   summarizeNetWorth,
   type NetWorthSummary,
 } from "@/lib/finance/net-worth";
 import { TRANSACTION_PAGE_SIZE } from "./finance";
 
-// The money half of the Home page: the Net worth tile and the Needs attention
-// card. It runs the same arithmetic as the Finance page (summarizeNetWorth,
+// The money half of the Home page: the Net worth dropdown and the Needs
+// attention card. It runs the same arithmetic as the Finance page (summarizeNetWorth,
 // budgetLines, needsAttention) so the two never disagree — but loads only what
 // those figures need instead of the whole transaction history.
 
+export type HomeWallet = Pick<PaymentMethod, "id" | "name" | "balance" | "color">;
+export type HomeDebt = Pick<Debt, "id" | "creditor" | "type" | "amount" | "due_date">;
+
 export type HomeMoney = {
   netWorth: NetWorthSummary;
+  /** Active wallets, in display order. */
+  wallets: HomeWallet[];
+  /** Open debts both ways, earliest due date first. */
+  debts: HomeDebt[];
   attention: AttentionItem[];
 };
 
@@ -67,7 +75,11 @@ export async function loadHomeMoney(
   today: string,
 ): Promise<HomeMoney> {
   const [wallets, debts, budgets] = await Promise.all([
-    supabase.from("payment_methods").select("balance").eq("is_active", true),
+    supabase
+      .from("payment_methods")
+      .select("id, name, balance, color")
+      .eq("is_active", true)
+      .order("display_order", { ascending: true }),
     supabase
       .from("debts")
       .select("id, creditor, type, amount, due_date, paid_at, deleted_at")
@@ -102,6 +114,14 @@ export async function loadHomeMoney(
 
   return {
     netWorth: summarizeNetWorth(walletBalance, openDebts),
+    wallets: wallets.data ?? [],
+    debts: sortByDueDate(openDebts).map(({ id, creditor, type, amount, due_date }) => ({
+      id,
+      creditor,
+      type,
+      amount,
+      due_date,
+    })),
     attention: needsAttention({
       debts: openDebts,
       budgets: standing,

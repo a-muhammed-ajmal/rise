@@ -12,7 +12,7 @@ RISE is a single-user personal AI operating system that consolidates task manage
 
 - **Zero Regressions:** Ensure all 8 core functional modules render and operate error-free across updates.
 - **Architectural Parity:** Extend or remediate capabilities matching localized component and hook implementation styles.
-- **Testing Standard:** Maintain ≥ 85% Vitest line coverage strictly inside `lib/**` paths (excluding `lib/types/`). Current: 1800 tests, 97.45% lines — target met. The largest remaining gaps are `use-tasks.ts` (74.77%) and `use-is-desktop.ts` (0%).
+- **Testing Standard:** Maintain ≥ 85% Vitest line coverage strictly inside `lib/**` paths (excluding `lib/types/`). Current: 1816 tests, 97.49% lines — target met. The largest remaining gaps are `use-tasks.ts` (74.77%) and `use-is-desktop.ts` (0%).
 - **Authorization Verification:** Enforce explicit confirmation dialog gates for destructive AI assistant operations—never bypass `APPROVAL_TOOLS`.
 
 ## Tech Stack & Core Constraints
@@ -328,9 +328,9 @@ app/
                             Each module: page.tsx is an async server component that loads the first
                             screen of data (lib/data/) and renders <module>-view.tsx, the client view.
                             A snapshot older than 15s (a Router Cache revisit) refetches on mount
-    page.tsx                Home loader (async RSC, 6 parallel reads: habits→logs, goals, follow-ups,
-                            tasks + projects snapshots, loadHomeMoney) → home-view.tsx renders it:
-                            greeting, daily quote, Tasks / Habits / Net worth tiles, Focus + Tasks |
+    page.tsx                Home loader (async RSC, 7 parallel reads: habits→logs, goals, follow-ups,
+                            tasks + projects snapshots, task counts, loadHomeMoney) → home-view.tsx renders it:
+                            greeting, 15-minute quote, Tasks / Habits / All tasks tiles, net worth dropdown, Focus + Tasks |
                             Habits + Needs attention, Touch Base | Goals, AI strip
     productivity/           Task orchestration and project boards
     finance/                Income, expense, transfer and adjustment ledgers; wallet/payment method balance tracking (Strict AED).
@@ -372,7 +372,8 @@ components/
                             push-sync.tsx re-registers this device for reminders on each visit
   settings/                 notification-settings.tsx — reminder switches per device, test, scheduler state;
                             phone-setup.tsx — the phone guides (tone, pop-up, nothing appears, late)
-  dashboard/                Home's cards; reminder-prompt.tsx turns reminders on for an Android phone in one tap
+  dashboard/                Home's cards; money-dropdown.tsx is the net worth bar that opens to wallets and debts;
+                            reminder-prompt.tsx turns reminders on for an Android phone in one tap
 
 lib/
   ai/
@@ -400,13 +401,15 @@ lib/
     finance.ts · tasks.ts · modules.ts
                             Initial-data loaders, one per module page. Shared by the server page and
                             the client view's refetch, so both run the same queries; they throw on error
-    home.ts                 loadHomeMoney() — Home's Net worth tile and Needs attention card: active wallets,
+    home.ts                 loadHomeMoney() — Home's Net worth dropdown and Needs attention card: active wallets,
                             open debts, standing budgets and only the expenses inside their periods (paged)
   hooks/
     use-tasks.ts            Task CRUD with Supabase Realtime subscription; DB sort: starred → due_date → due_time NULLS LAST → created_at.
                             Optional server snapshot — used for the first run of its own view only.
                             Done tab pages 50 at a time (loadMore / hasMore); restoreTasks() backs Undo;
                             bulkUpdate() saves the changes built by lib/tasks/bulk-edit.ts
+    use-task-counts.ts      Figures for Home's Tasks (done / total) and All tasks tiles; recounted whenever the live list changes,
+                            all three together, so the tile never shows a half-updated number
     use-task-selection.ts   Selection mode for a task list (Tasks page and inside a project): ticked ids, select all, exit
     use-projects.ts         Project CRUD with Supabase Realtime subscription; optional server snapshot
     use-push-subscription.ts Reminder state of this device: permission, on/off, chosen types, test
@@ -451,6 +454,8 @@ lib/
   format.ts                 System formatting scripts (Strict AED, DD/MM/YYYY, 12h) + formatAEDWrappable, formatAmount, isPastDeadline, truncateLabel,
                             dubaiInstant, toDubaiDateTime, reminderToISO
   sign-out.ts               signOut() — the only sign-out path: stops reminders on every device, then ends every session
+  quotes.ts                 Home's motivation lines (main points in *asterisks*) and quoteForSlot(): a new line every 15 minutes,
+                            shuffled from the clock alone, each line once per round
   home.ts                   Home helpers: splitTodayTasks() (Overdue / Due today), lastContactLabel(), touchBaseFilter(), goalTargetLabel()
   tasks/bulk-edit.ts        What a bulk edit writes: changeDueDate() (reminders move with their task), remindBeforeDue(),
                             moveToProject(); the toolbar is components/productivity/task-toolbar.tsx

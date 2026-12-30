@@ -1,21 +1,20 @@
-import type { CSSProperties } from "react";
 import Link from "next/link";
-import { Heart, Mail, Phone, Target, Users, Wallet } from "lucide-react";
+import { Heart, Mail, Phone, Target, Users } from "lucide-react";
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { IconTile } from "@/components/ui/icon-tile";
 import { RiseLogo } from "@/components/brand/rise-logo";
-import { formatAmount } from "@/lib/format";
 import { goalTargetLabel, lastContactLabel } from "@/lib/home";
 import type { ServerSnapshot } from "@/lib/data/snapshot";
-import type { TaskSnapshotData } from "@/lib/data/tasks";
+import type { TaskCounts, TaskSnapshotData } from "@/lib/data/tasks";
 import type { HomeMoney } from "@/lib/data/home";
 import type { Contact, Goal, Habit, HabitLog, Project } from "@/lib/types/database";
 import { PageShell, PageHeader } from "@/components/layout/page-shell";
 import { StatCard } from "@/components/dashboard/stat-card";
-import { TasksStatCard } from "@/components/dashboard/tasks-stat-card";
+import { AllTasksStatCard, TasksStatCard } from "@/components/dashboard/task-stat-cards";
+import { MoneyDropdown } from "@/components/dashboard/money-dropdown";
 import { TodayDataProvider } from "@/components/dashboard/today-data-provider";
 import { TasksDashboardSection } from "@/components/dashboard/tasks-dashboard-section";
 import { FocusTasksSection } from "@/components/dashboard/focus-tasks-section";
@@ -49,6 +48,8 @@ export type HomeData = {
   /** Today's Dubai date, "yyyy-MM-dd". */
   today: string;
   greeting: string;
+  /** Which motivation line is up (lib/quotes.ts). */
+  quoteSlot: number;
   /** "Tuesday, 24 November 2026" */
   dayName: string;
   /** Active habits scheduled for today. */
@@ -59,17 +60,19 @@ export type HomeData = {
   followUps: HomeFollowUp[];
   tasks: ServerSnapshot<TaskSnapshotData> | null;
   projects: ServerSnapshot<Project[]> | null;
-  /** Null when the money queries failed: the tile reads "Unavailable". */
+  taskCounts: ServerSnapshot<TaskCounts> | null;
+  /** Null when the money queries failed: the dropdown reads "Unavailable". */
   money: ServerSnapshot<HomeMoney> | null;
 };
 
-// Home: greeting and the day's quote, three summaries (Tasks, Habits, Net
-// worth), then today's work — Focus and Tasks beside Habits and money that
+// Home: greeting and the motivation line, three figures (Tasks, Habits, All
+// tasks) with the net worth dropdown under them, then today's work — Focus and Tasks beside Habits and money that
 // needs attention — then people to contact and goals, and the assistant last.
 // Rendered on the server from page.tsx's data; the interactive sections are
 // their own client components.
 export function HomeView({
   today,
+  quoteSlot,
   greeting,
   dayName,
   habits,
@@ -78,53 +81,37 @@ export function HomeView({
   followUps,
   tasks,
   projects,
+  taskCounts,
   money,
 }: HomeData) {
   const completedHabits = habits.filter((h) =>
     habitLogs.some((l) => l.habit_id === h.id && l.logged_date === today && l.completed === true),
   ).length;
 
-  const netWorth = money?.data.netWorth ?? null;
-  const habitsValue = `${completedHabits}/${habits.length}`;
-  const netWorthValue = netWorth ? formatAmount(netWorth.netWorth) : "—";
-  // The longest figure sets one text size for all three tiles (.home-stats in
-  // globals.css), so they always match. The live task count is never longest.
-  const statStyle: CSSProperties & Record<"--stat-chars", number> = {
-    "--stat-chars": Math.max(5, habitsValue.length, netWorthValue.length),
-  };
-
   return (
     <PageShell>
       <div className="space-y-3">
         <PageHeader title={greeting} eyebrow={dayName} />
-        <MotivationalQuote date={today} />
+        <MotivationalQuote slot={quoteSlot} />
       </div>
 
       <ReminderPrompt />
 
-      <TodayDataProvider initial={{ tasks, projects }}>
-        {/* Quick stats — three matching tiles: icon, label, figure, caption */}
-        <div
-          className="home-stats grid grid-cols-3 gap-2 md:gap-4 slide-up stagger-2"
-          style={statStyle}
-        >
-          <TasksStatCard />
-          <StatCard
-            href="/wellness"
-            label="Habits"
-            icon={Heart}
-            accent="wellness"
-            value={habitsValue}
-            caption={habits.length > 0 ? "Done today" : "None today"}
-          />
-          <StatCard
-            href="/finance"
-            label="Net worth"
-            icon={Wallet}
-            accent="finance"
-            value={netWorthValue}
-            caption={netWorth ? "AED" : "Unavailable"}
-          />
+      <TodayDataProvider initial={{ tasks, projects, counts: taskCounts }}>
+        {/* Three figures, then every money detail behind one button */}
+        <div className="space-y-2 md:space-y-4 slide-up stagger-2">
+          <div className="grid grid-cols-3 gap-2 md:gap-4">
+            <TasksStatCard />
+            <StatCard
+              href="/wellness"
+              label="Habits"
+              icon={Heart}
+              accent="wellness"
+              value={`${completedHabits}/${habits.length}`}
+            />
+            <AllTasksStatCard />
+          </div>
+          <MoneyDropdown money={money?.data ?? null} today={today} />
         </div>
 
         {/* Today's work. Tasks on the left; habits and money beside them on

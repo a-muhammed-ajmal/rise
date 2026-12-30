@@ -4,7 +4,8 @@
 // (a PWA launch in particular) showed the splash screen until every query had
 // come back. This skeleton is static, so Next streams it immediately and the
 // real content swaps in underneath. Mirrors the live layout: greeting, quote,
-// three stat tiles, today's work in two columns, contacts + goals, assistant.
+// three figures over the net worth bar, today's work in two columns, contacts +
+// goals, assistant.
 export default function DashboardLoading() {
   return (
     <div
@@ -13,20 +14,23 @@ export default function DashboardLoading() {
       aria-busy="true"
       aria-label="Loading Home"
     >
-      {/* Greeting + daily quote */}
+      {/* Greeting + quote */}
       <div className="space-y-3">
         <div className="space-y-2">
           <div className="h-3 w-40 rounded skeleton" />
           <div className="h-8 w-52 rounded-lg skeleton" />
         </div>
-        <div className="h-[76px] rounded-lg skeleton" />
+        <div className="h-21 md:h-16 rounded-xl skeleton" />
       </div>
 
-      {/* Quick stats — same 3-up grid as the live page */}
-      <div className="grid grid-cols-3 gap-2 md:gap-4">
-        {[1, 2, 3].map((i) => (
-          <div key={i} className="h-32 md:h-24 rounded-lg skeleton" />
-        ))}
+      {/* Three figures, then the net worth bar */}
+      <div className="space-y-2 md:space-y-4">
+        <div className="grid grid-cols-3 gap-2 md:gap-4">
+          {[1, 2, 3].map((i) => (
+            <div key={i} className="h-[62px] md:h-[46px] rounded-lg skeleton" />
+          ))}
+        </div>
+        <div className="h-13 rounded-lg skeleton" />
       </div>
 
       {/* Focus + Tasks | Habits + Needs attention */}

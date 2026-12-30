@@ -28,6 +28,7 @@ import {
   loadCompletedTasks,
   loadProjects,
   loadTask,
+  loadTaskCounts,
   loadTasks,
 } from "../tasks";
 
@@ -532,5 +533,25 @@ describe("loadProjects / countCompletedFocus", () => {
     expect(callsOf("tasks")).toContainEqual(["gte", ["completed_at", "2026-06-23T00:00:00+04:00"]]);
     expect(await countCompletedFocus(mockClient({}).client, "2026-06-23")).toBe(0);
     await expect(countCompletedFocus(mockClient({ tasks: fail }).client, "2026-06-23")).rejects.toThrow("db down");
+  });
+});
+
+describe("loadTaskCounts", () => {
+  it("counts today's finished tasks and every open one, leaving out deleted ones", async () => {
+    const { client, callsOf } = mockClient({ tasks: [{ count: 1 }, { count: 11 }] });
+    expect(await loadTaskCounts(client, "2026-06-23")).toEqual({ doneToday: 1, open: 11 });
+    const [done, open] = [callsOf("tasks", 0), callsOf("tasks", 1)];
+    expect(done).toContainEqual(["is", ["deleted_at", null]]);
+    expect(done).toContainEqual(["eq", ["status", "done"]]);
+    expect(done).toContainEqual(["lte", ["due_date", "2026-06-23"]]);
+    expect(done).toContainEqual(["gte", ["completed_at", "2026-06-23T00:00:00+04:00"]]);
+    expect(open).toContainEqual(["is", ["deleted_at", null]]);
+    expect(open).toContainEqual(["neq", ["status", "done"]]);
+  });
+
+  it("reads a missing count as zero and throws when either query fails", async () => {
+    expect(await loadTaskCounts(mockClient({}).client, "2026-06-23")).toEqual({ doneToday: 0, open: 0 });
+    await expect(loadTaskCounts(mockClient({ tasks: [fail, { count: 1 }] }).client, "2026-06-23")).rejects.toThrow("db down");
+    await expect(loadTaskCounts(mockClient({ tasks: [{ count: 1 }, fail] }).client, "2026-06-23")).rejects.toThrow("db down");
   });
 });

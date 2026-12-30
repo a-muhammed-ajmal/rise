@@ -4,15 +4,17 @@ import { createClient } from "@/lib/supabase/server";
 import { addDaysISO, currentHourDubai, todayDOW, todayISO } from "@/lib/format";
 import { STREAK_WINDOW_DAYS } from "@/lib/wellness/streak";
 import { takeSnapshot } from "@/lib/data/snapshot";
-import { loadProjects, loadTasks } from "@/lib/data/tasks";
+import { loadProjects, loadTaskCounts, loadTasks } from "@/lib/data/tasks";
 import { loadHomeMoney } from "@/lib/data/home";
 import { touchBaseFilter } from "@/lib/home";
+import { currentQuoteSlot } from "@/lib/quotes";
 import { HomeView } from "./home-view";
 
-// Loads the first screen of Home and hands it to HomeView. Six reads run in
+// Loads the first screen of Home and hands it to HomeView. Seven reads run in
 // parallel: habits (then their logs), goals, contacts to follow up, today's
-// tasks and the active projects (shared by Focus, Today's Tasks and the Tasks
-// tile), and the money figures (net worth + needs attention).
+// tasks and the active projects (shared by Focus, Today's Tasks and the task
+// tiles), the task counts, and the money figures (net worth, wallets, debts and
+// needs attention).
 export default async function HomePage() {
   const supabase = await createClient();
   const today = todayISO();
@@ -48,6 +50,7 @@ export default async function HomePage() {
     { data: followUps },
     tasks,
     projects,
+    taskCounts,
     money,
   ] = await Promise.all([
     loadHabits(),
@@ -74,6 +77,7 @@ export default async function HomePage() {
       tasks: await loadTasks(supabase, "today", today),
     })),
     takeSnapshot("home/projects", () => loadProjects(supabase)),
+    takeSnapshot("home/task-counts", () => loadTaskCounts(supabase, today)),
     takeSnapshot("home/money", () => loadHomeMoney(supabase, today)),
   ]);
 
@@ -84,6 +88,7 @@ export default async function HomePage() {
   return (
     <HomeView
       today={today}
+      quoteSlot={currentQuoteSlot()}
       greeting={greeting}
       dayName={format(parseISO(today), "EEEE, dd MMMM yyyy")}
       habits={habits}
@@ -92,6 +97,7 @@ export default async function HomePage() {
       followUps={followUps ?? []}
       tasks={tasks}
       projects={projects}
+      taskCounts={taskCounts}
       money={money}
     />
   );
