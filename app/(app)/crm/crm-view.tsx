@@ -38,6 +38,7 @@ import { IconTile } from "@/components/ui/icon-tile";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Fab } from "@/components/ui/fab";
 import { RowMenuTrigger } from "@/components/ui/row-menu-trigger";
+import { TextLinks } from "@/components/ui/text-links";
 import { DateField } from "@/components/productivity/date-field";
 import {
   Plus,
@@ -451,7 +452,7 @@ function ContactForm({
           </div>
           <div className="space-y-2">
             <Label>Notes</Label>
-            <Textarea placeholder="Any notes about this contact…" value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} />
+            <Textarea placeholder="Notes, and a LinkedIn or WhatsApp link…" value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} />
           </div>
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
@@ -636,6 +637,8 @@ function ContactDetail({
             )}
           </div>
 
+          <TextLinks text={contact.notes} />
+
           {/* Stage selector */}
           <div className="space-y-1.5">
             <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Pipeline Stage</p>
@@ -658,7 +661,7 @@ function ContactDetail({
           {contact.notes && (
             <div>
               <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-1">Notes</p>
-              <p className="text-sm">{contact.notes}</p>
+              <p className="text-sm whitespace-pre-line break-words">{contact.notes}</p>
             </div>
           )}
 

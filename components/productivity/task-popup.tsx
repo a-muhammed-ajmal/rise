@@ -43,6 +43,7 @@ import { Button } from '@/components/ui/button'
 import { IconTile } from '@/components/ui/icon-tile'
 import { Label } from '@/components/ui/label'
 import { RowMenuTrigger } from '@/components/ui/row-menu-trigger'
+import { TextLinks } from '@/components/ui/text-links'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { DateTimePicker } from './DateTimePicker'
 import { PickerOverlay } from './picker-overlay'
@@ -696,6 +697,7 @@ export function TaskPopup({ task, projects, defaultProjectId, onClose, onCreate,
                     {description.length}/5000
                   </p>
                 )}
+                <TextLinks text={description} />
               </div>
 
               {/* Subtasks — no label above, inline box with icon + placeholder */}
