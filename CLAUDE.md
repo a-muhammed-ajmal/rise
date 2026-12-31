@@ -12,7 +12,7 @@ RISE is a single-user personal AI operating system that consolidates task manage
 
 - **Zero Regressions:** Ensure all 8 core functional modules render and operate error-free across updates.
 - **Architectural Parity:** Extend or remediate capabilities matching localized component and hook implementation styles.
-- **Testing Standard:** Maintain ≥ 85% Vitest line coverage strictly inside `lib/**` paths (excluding `lib/types/`). Current: 1816 tests, 97.49% lines — target met. The largest remaining gaps are `use-tasks.ts` (74.77%) and `use-is-desktop.ts` (0%).
+- **Testing Standard:** Maintain ≥ 85% Vitest line coverage strictly inside `lib/**` paths (excluding `lib/types/`). Current: 1825 tests, 97.51% lines — target met. The largest remaining gaps are `use-tasks.ts` (74.77%) and `use-is-desktop.ts` (0%).
 - **Authorization Verification:** Enforce explicit confirmation dialog gates for destructive AI assistant operations—never bypass `APPROVAL_TOOLS`.
 
 ## Tech Stack & Core Constraints
@@ -360,7 +360,7 @@ components/
   brand/                    RiseLogo — the only place the three-leaf mark is rendered; inline SVG,
                             `plate` variant for dark surfaces. Never hardcode the mark elsewhere.
   ui/                       Core design architecture primitive assets (@base-ui/react), plus icon-tile, launch-tile,
-                            row-menu-trigger, empty-state, fab, color-swatches and toaster
+                            row-menu-trigger, empty-state, fab, color-swatches, text-links and toaster
   layout/                   Universal frame shells: Sidebar (Desktop), BottomNav (Mobile, max 5 items), Topbar
   analytics/                Isolated Recharts rendering structures per module
   finance/                  One page: net worth hero (wallet list, total available, owed each way),
@@ -470,6 +470,8 @@ lib/
   wellness/streak.ts        habitStreak() — consecutive completed scheduled days back from yesterday, Dubai dates;
                             used by Home and the Wellness page, which both load STREAK_WINDOW_DAYS (30) of logs,
                             so a longer streak reads "30+"
+  contact-links.ts          linksInText() — web links written in contact notes and task descriptions, named WhatsApp / LinkedIn / Gmail / host;
+                            components/ui/text-links.tsx shows them as buttons. No column stores them: the text is the source
   avatar.ts                 Profile photo rules (types, 5 MB, isOwnAvatarPath, fitWithin) shared with the `avatars` bucket + avatarUploadErrorMessage()
   avatar-image.ts           shrinkAvatar() — browser-side 512 px JPEG before upload (GIF passes through)
   avatar-storage.ts         ensureAvatarBucket() — /api/profile/avatar creates/fixes the public bucket itself, so no policies are needed
