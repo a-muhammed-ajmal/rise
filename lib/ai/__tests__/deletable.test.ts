@@ -13,8 +13,8 @@ import { REVERSIBLE_TOOLS } from "../tools";
 // tool declarations. Drift here is silent, so it is asserted directly.
 
 describe("DELETABLE", () => {
-  it("covers 17 entities", () => {
-    expect(DELETABLE_ENTITIES).toHaveLength(17);
+  it("covers 19 entities", () => {
+    expect(DELETABLE_ENTITIES).toHaveLength(19);
   });
 
   it("maps each entity to a distinct table", () => {
@@ -43,15 +43,13 @@ describe("DELETABLE", () => {
   });
 
   it("SOFT_DELETE_TABLES lists every deletable table", () => {
-    expect(SOFT_DELETE_TABLES).toHaveLength(17);
+    expect(SOFT_DELETE_TABLES).toHaveLength(19);
     expect(SOFT_DELETE_TABLES).toContain("tasks");
     expect(SOFT_DELETE_TABLES).toContain("focus_sessions");
   });
 
-  // payment_methods has no create/update/delete tool, and the OAuth and memory
-  // tables are deliberately excluded from soft delete entirely.
+  // The OAuth and memory tables are deliberately excluded from soft delete entirely.
   it("excludes tables with no delete tool", () => {
-    expect(SOFT_DELETE_TABLES).not.toContain("payment_methods");
     expect(SOFT_DELETE_TABLES).not.toContain("ai_memory");
     expect(SOFT_DELETE_TABLES).not.toContain("push_subscriptions");
     expect(SOFT_DELETE_TABLES).not.toContain("oauth_tokens");

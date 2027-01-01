@@ -15,6 +15,7 @@ import { useTheme } from "@/lib/hooks/use-theme";
 import { signOut } from "@/lib/sign-out";
 import { toast } from "sonner";
 import { RiseLogo } from "@/components/brand/rise-logo";
+import { SearchLauncher } from "@/components/search/search-launcher";
 
 // Routes whose topbar shows the module name beside the logo instead of "RISE".
 const TOPBAR_TITLES: ReadonlyArray<{ prefix: string; title: string }> = [
@@ -73,6 +74,8 @@ export function Topbar({ email, fullName, avatarUrl }: TopbarProps) {
       </div>
 
       <div className="flex items-center gap-2">
+        <SearchLauncher />
+
         {/* Theme toggle */}
         <button
           type="button"

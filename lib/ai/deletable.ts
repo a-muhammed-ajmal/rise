@@ -3,7 +3,8 @@ import type { Database } from "@/lib/types/database";
 /**
  * Single source of truth for soft delete.
  *
- * Every entity listed here has a `deleted_at` column (migration 022), a
+ * Every entity listed here has a `deleted_at` column (migration 022, and
+ * 20270101090000 for wallets and categories), a
  * `delete_<entity>` tool, and is addressable by the generic recycle-bin tools
  * (`list_deleted`, `restore_record`, `purge_record`, `bulk_delete_records`).
  *
@@ -12,7 +13,7 @@ import type { Database } from "@/lib/types/database";
  */
 
 /**
- * The 17 tables carrying a `deleted_at` column (migration 022).
+ * The 19 tables carrying a `deleted_at` column.
  *
  * Narrower than `keyof Tables` on purpose: it is what lets
  * `.update({ deleted_at })` typecheck against a dynamically chosen table
@@ -28,6 +29,8 @@ export type DeletableTable =
   | "transactions"
   | "budgets"
   | "debts"
+  | "payment_methods"
+  | "categories"
   | "contacts"
   | "interactions"
   | "notes"
@@ -53,6 +56,8 @@ export type DeletableEntity =
   | "transaction"
   | "budget"
   | "debt"
+  | "payment_method"
+  | "category"
   | "contact"
   | "interaction"
   | "note"
@@ -147,6 +152,22 @@ export const DELETABLE: Record<DeletableEntity, DeletableMeta> = {
     plural: "debts",
     cascades: [],
   },
+  payment_method: {
+    table: "payment_methods",
+    label: "Wallet",
+    display: "name",
+    plural: "wallets",
+    // Transactions keep their row and lose only the link (ON DELETE SET NULL).
+    cascades: [],
+  },
+  category: {
+    table: "categories",
+    label: "Category",
+    display: "name",
+    plural: "categories",
+    // Transactions and budgets store the category as text, so nothing else goes.
+    cascades: [],
+  },
   contact: {
     table: "contacts",
     label: "Contact",
@@ -215,6 +236,8 @@ export const DELETABLE_ENTITIES = [
   "transaction",
   "budget",
   "debt",
+  "payment_method",
+  "category",
   "habit",
   "habit_log",
   "contact",
@@ -266,6 +289,8 @@ export const DELETE_TOOL_TARGETS: Record<string, DeleteToolTarget> = {
   delete_transaction: { entity: "transaction", idArg: "transaction_id" },
   delete_budget: { entity: "budget", idArg: "budget_id" },
   delete_debt: { entity: "debt", idArg: "debt_id" },
+  delete_payment_method: { entity: "payment_method", idArg: "payment_method_id" },
+  delete_category: { entity: "category", idArg: "category_id" },
   delete_contact: { entity: "contact", idArg: "contact_id" },
   delete_interaction: { entity: "interaction", idArg: "interaction_id" },
   delete_note: { entity: "note", idArg: "note_id" },

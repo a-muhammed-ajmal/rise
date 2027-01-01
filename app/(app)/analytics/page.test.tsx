@@ -20,6 +20,8 @@ vi.mock("@/components/analytics/tasks-charts", () => ({ TasksCharts: charts.reco
 vi.mock("@/components/analytics/crm-charts", () => ({ CrmCharts: charts.record }));
 vi.mock("@/components/analytics/knowledge-charts", () => ({ KnowledgeCharts: charts.record }));
 
+vi.mock("@/components/layout/page-sync", () => ({ PageSync: () => null }));
+
 import AnalyticsPage from "./page";
 
 async function open(tables: Record<string, Row[]>) {
@@ -89,5 +91,26 @@ describe("days on the Analytics page", () => {
     });
     expect(shown.budgetActual).toEqual([{ category: "Food", budget: 500, actual: 40 }]);
     expect(shown.habitRates).toEqual([{ name: "Read", icon: "x", rate: 20 }]);
+  });
+});
+
+describe("reading the data", () => {
+  it("counts every row, not only the first page", async () => {
+    const tasks = Array.from({ length: 1201 }, (_, i) => ({
+      id: String(i).padStart(4, "0"),
+      status: "todo",
+      priority: "P1",
+      completed_at: null,
+    }));
+    const shown = await open({ tasks });
+    expect(shown.byPriority).toMatchObject({ 0: { count: 1201 } });
+  });
+
+  it("shows the error page when a read fails", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const admin = new FakeAdmin({});
+    admin.broken.add("habit_logs");
+    createClient.mockResolvedValue(admin.client);
+    await expect(AnalyticsPage()).rejects.toThrow("Could not load analytics");
   });
 });

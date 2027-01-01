@@ -7,6 +7,8 @@ import type {
   PaymentMethod,
   Transaction,
 } from "@/lib/types/database";
+import { liveRows } from "./live-rows";
+import { allRows } from "./all-rows";
 
 // Shared by the Finance server page (initial data) and the client view and
 // hooks (refetch after a change), so both always run the same queries.
@@ -16,8 +18,6 @@ export type FinanceData = {
   budgets: Budget[];
   debts: Debt[];
 };
-
-export const TRANSACTION_PAGE_SIZE = 500;
 
 /**
  * Every live transaction, every live budget, and all debts.
@@ -32,20 +32,8 @@ export const TRANSACTION_PAGE_SIZE = 500;
 export async function loadFinanceData(
   supabase: SupabaseClient<Database>,
 ): Promise<FinanceData> {
-  const transactions: Transaction[] = [];
-  for (let from = 0; ; from += TRANSACTION_PAGE_SIZE) {
-    const { data, error } = await supabase
-      .from("transactions")
-      .select("*")
-      .is("deleted_at", null)
-      .order("date", { ascending: false })
-      .range(from, from + TRANSACTION_PAGE_SIZE - 1);
-    if (error) throw new Error(error.message);
-    transactions.push(...(data ?? []));
-    if (!data || data.length < TRANSACTION_PAGE_SIZE) break;
-  }
-
-  const [budgets, debts] = await Promise.all([
+  const [transactions, budgets, debts] = await Promise.all([
+    loadAllTransactions(supabase),
     supabase
       .from("budgets")
       .select("*")
@@ -67,6 +55,19 @@ export async function loadFinanceData(
   };
 }
 
+function loadAllTransactions(supabase: SupabaseClient<Database>): Promise<Transaction[]> {
+  return allRows((from, to) =>
+    supabase
+      .from("transactions")
+      .select("*")
+      .is("deleted_at", null)
+      .order("date", { ascending: false })
+      .order("id", { ascending: true })
+      .range(from, to),
+  );
+}
+
+/** Every wallet, deleted ones too: old transactions still show their names. */
 export async function loadPaymentMethods(
   supabase: SupabaseClient<Database>,
 ): Promise<PaymentMethod[]> {
@@ -86,5 +87,5 @@ export async function loadCategories(
     .select("*")
     .order("name", { ascending: true });
   if (error) throw new Error(error.message);
-  return data ?? [];
+  return liveRows(data);
 }

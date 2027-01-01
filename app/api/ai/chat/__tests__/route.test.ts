@@ -54,6 +54,7 @@ function createQuery(result: QueryResult) {
     "select",
     "eq",
     "neq",
+    "in",
     "is",
     "not",
     "lte",
@@ -199,6 +200,25 @@ describe("POST /api/ai/chat", () => {
       expect(mockExecuteTool).not.toHaveBeenCalled();
     });
 
+    it("runs nothing more once the reader has left", async () => {
+      setupSupabase();
+      const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+      let answer = (_turn: Awaited<ReturnType<typeof turn>>) => {};
+      mockSendMessageStream.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+
+      const res = await POST(ask("mark my gym task done"));
+      await vi.waitFor(() => expect(mockSendMessageStream).toHaveBeenCalledTimes(1));
+      await res.body?.cancel();
+      expect(mockSendMessageStream.mock.calls[0][0].config.abortSignal.aborted).toBe(true);
+      answer(await turn(call("complete_task", { task_id: TASK_ID })));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(mockExecuteTool).not.toHaveBeenCalled();
+      expect(mockSendMessageStream).toHaveBeenCalledTimes(1);
+      expect(logged).not.toHaveBeenCalled();
+      logged.mockRestore();
+    });
+
     it("chains a lookup into a follow-up action, then replies", async () => {
       setupSupabase();
       mockSendMessageStream
@@ -228,7 +248,9 @@ describe("POST /api/ai/chat", () => {
     });
 
     it("stops at an approval raised in a later round", async () => {
-      setupSupabase({ tables: { contacts: { data: { id: CONTACT_ID } } } });
+      setupSupabase({
+        tables: { contacts: { data: [{ id: CONTACT_ID, name: "Dr. Huda", deleted_at: null }] } },
+      });
       mockSendMessageStream
         .mockReturnValueOnce(turn(call("list_contacts", { search: "dentist" })))
         .mockReturnValueOnce(
@@ -248,12 +270,18 @@ describe("POST /api/ai/chat", () => {
       const approval = events.find((e) => e.type === "approval_required");
       expect(approval).toMatchObject({
         tool: { name: "delete_contact", input: { contact_id: CONTACT_ID } },
+        // The stored name, whatever the model called it.
+        records: ["Dr. Huda"],
         token: expect.any(String),
       });
     });
 
     it("emits one approval per gated call in the same round", async () => {
-      setupSupabase({ tables: { tasks: { data: { id: TASK_ID } } } });
+      setupSupabase({
+        tables: {
+          tasks: { data: [{ id: TASK_ID, title: "One" }, { id: OTHER_TASK_ID, title: "Two" }] },
+        },
+      });
       mockSendMessageStream.mockReturnValueOnce(
         turn(
           call("delete_task", { task_id: TASK_ID }),
@@ -364,7 +392,7 @@ describe("POST /api/ai/chat", () => {
       expect(queries.tasks.lte).toHaveBeenCalledWith("due_date", "2026-06-23");
       expect(queries.tasks.or).not.toHaveBeenCalled();
       const prompt: string =
-        mockChatsCreate.mock.calls[0][0].config.systemInstruction;
+        mockSendMessageStream.mock.calls[0][0].config.systemInstruction;
       expect(prompt).toContain('"Call mum" [P2]');
       expect(prompt).toContain('"Pay rent" [P1, overdue since 20/06/2026]');
     });
@@ -376,10 +404,70 @@ describe("POST /api/ai/chat", () => {
 
       await readEvents(await POST(ask("hello")));
 
-      const { model, config } = mockChatsCreate.mock.calls[0][0];
-      expect(model).toBe(GEMINI_MODEL);
+      expect(mockChatsCreate.mock.calls[0][0].model).toBe(GEMINI_MODEL);
+      const { config } = mockSendMessageStream.mock.calls[0][0];
       // thinkingBudget is a Gemini 2.5 setting; newer models use levels.
       expect(config).not.toHaveProperty("thinkingConfig");
+    });
+  });
+
+  describe("tool routing", () => {
+    type SentTools = { name: string }[];
+    const sentTools = (n: number): string[] => {
+      const tools: { functionDeclarations: SentTools }[] =
+        mockSendMessageStream.mock.calls[n][0].config.tools;
+      return tools[0].functionDeclarations.map((tool) => tool.name);
+    };
+
+    it("sends only the tools the message is about", async () => {
+      setupSupabase();
+      mockSendMessageStream.mockReturnValueOnce(turn(text("Done.")));
+
+      await readEvents(await POST(ask("show my habits")));
+
+      expect(sentTools(0)).toContain("list_habits");
+      expect(sentTools(0)).not.toContain("list_debts");
+    });
+
+    it("adds an area in the middle of a turn when the model asks for it", async () => {
+      setupSupabase();
+      mockSendMessageStream
+        .mockReturnValueOnce(turn(call("load_more_tools", { areas: ["finance"] })))
+        .mockReturnValueOnce(turn(call("list_debts")))
+        .mockReturnValueOnce(turn(text("You owe nothing.")));
+
+      const events = await readEvents(await POST(ask("show my habits")));
+
+      expect(sentTools(1)).toEqual(expect.arrayContaining(["list_habits", "list_debts"]));
+      // The route answers load_more_tools itself; it is not a tool to execute.
+      expect(mockExecuteTool).toHaveBeenCalledTimes(1);
+      expect(mockExecuteTool).toHaveBeenCalledWith("list_debts", {});
+      expect(events.at(-1)).toEqual({ type: "text", text: "You owe nothing." });
+    });
+
+    it("stops a model that keeps asking for tools it already has", async () => {
+      setupSupabase();
+      mockSendMessageStream.mockImplementation(() =>
+        turn(call("load_more_tools", { areas: ["finance"] })),
+      );
+
+      const events = await readEvents(await POST(ask("show my habits")));
+
+      expect(events.at(-1)).toMatchObject({ type: "error" });
+      expect(mockSendMessageStream.mock.calls.length).toBeLessThanOrEqual(MAX_TOOL_ROUNDS + 3);
+      expect(mockExecuteTool).not.toHaveBeenCalled();
+    });
+
+    it("keeps the approval gate for a tool that was not loaded", async () => {
+      setupSupabase({
+        tables: { debts: { data: [{ id: CONTACT_ID, creditor: "Ahmed", amount: 50 }] } },
+      });
+      mockSendMessageStream.mockReturnValueOnce(turn(call("delete_debt", { debt_id: CONTACT_ID })));
+
+      const events = await readEvents(await POST(ask("show my habits")));
+
+      expect(events.some((event) => event.type === "approval_required")).toBe(true);
+      expect(mockExecuteTool).not.toHaveBeenCalled();
     });
   });
 

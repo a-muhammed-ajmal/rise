@@ -6,6 +6,49 @@ import { formatAED } from "@/lib/format";
 import { z } from "zod";
 import { dbErr, badInput, isOwnedBy, notOwned, DEFAULT_PAGE_SIZE, pageOf, pagedResult, rangeFor, softDeleteRecord, type ToolHandlers } from "./shared";
 import { dateStr, uuid, offsetInput } from "./schemas";
+import { liveRows } from "@/lib/data/live-rows";
+
+// Wallets. There is no balance field on purpose: money only moves through
+// create_adjustment and create_transfer, which the user always confirms.
+const walletName = z.string().trim().min(1).max(100);
+const walletColor = z.string().regex(/^#[0-9a-fA-F]{6}$/);
+
+const CreatePaymentMethodInput = z.object({
+  name: walletName,
+  color: walletColor.optional().nullable(),
+});
+
+const UpdatePaymentMethodInput = z.object({
+  payment_method_id: uuid,
+  name: walletName.optional(),
+  color: walletColor.optional().nullable(),
+  is_active: z.boolean().optional(),
+});
+
+const DeletePaymentMethodInput = z.object({
+  payment_method_id: uuid,
+  payment_method_name: z.string().optional(),
+});
+
+// Categories
+const categoryType = z.enum(["income", "expense"]);
+
+const ListCategoriesInput = z.object({ type: categoryType.optional() });
+
+const CreateCategoryInput = z.object({
+  name: z.string().trim().min(1).max(100),
+  type: categoryType,
+});
+
+const UpdateCategoryInput = z.object({
+  category_id: uuid,
+  name: z.string().trim().min(1).max(100),
+});
+
+const DeleteCategoryInput = z.object({
+  category_id: uuid,
+  category_name: z.string().optional(),
+});
 
 const LogMoneyInput = z.object({
   amount: z.number().positive().max(10_000_000),
@@ -121,16 +164,143 @@ export const financeHandlers = {
   list_payment_methods: async ({ supabase, userId }) => {
     const { data, error } = await supabase
       .from("payment_methods")
-      .select("id, name, balance, color, is_active, display_order")
+      .select("*")
       .eq("user_id", userId)
       .eq("is_active", true)
       .order("display_order");
     if (error) return dbErr("list_payment_methods", error);
+    const wallets = liveRows(data).map(
+      ({ id, name, balance, color, is_active, display_order }) => ({
+        id, name, balance, color, is_active, display_order,
+      }),
+    );
     return {
       success: true,
-      message: `Found ${data?.length ?? 0} payment methods`,
+      message: `Found ${wallets.length} payment methods`,
+      data: wallets,
+    };
+  },
+
+  create_payment_method: async ({ input, supabase, userId }) => {
+    const p = CreatePaymentMethodInput.safeParse(input);
+    if (!p.success) return badInput();
+    const { data: last } = await supabase
+      .from("payment_methods")
+      .select("display_order")
+      .eq("user_id", userId)
+      .order("display_order", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    const { data, error } = await supabase
+      .from("payment_methods")
+      .insert({
+        user_id: userId,
+        name: p.data.name,
+        balance: 0,
+        color: p.data.color ?? null,
+        is_active: true,
+        display_order: (last?.display_order ?? -1) + 1,
+      })
+      .select("id, name, balance")
+      .single();
+    if (error?.code === "23505")
+      return { success: false, message: "A wallet with that name already exists." };
+    if (error) return dbErr("create_payment_method", error);
+    return {
+      success: true,
+      message: `Created wallet "${p.data.name}" with a zero balance. Use create_adjustment to set its opening balance.`,
       data,
     };
+  },
+
+  update_payment_method: async ({ input, supabase, userId }) => {
+    const p = UpdatePaymentMethodInput.safeParse(input);
+    if (!p.success) return badInput();
+    const { payment_method_id, ...updates } = p.data;
+    if (Object.keys(updates).length === 0)
+      return { success: false, message: "Nothing to update." };
+    if (!(await isOwnedBy(supabase, "payment_methods", payment_method_id, userId)))
+      return notOwned("Wallet");
+    const { data, error } = await supabase
+      .from("payment_methods")
+      .update(updates)
+      .eq("id", payment_method_id)
+      .eq("user_id", userId)
+      .select("id, name, color, is_active")
+      .single();
+    if (error?.code === "23505")
+      return { success: false, message: "A wallet with that name already exists." };
+    if (error) return dbErr("update_payment_method", error);
+    return { success: true, message: `Updated wallet "${data.name}"`, data };
+  },
+
+  delete_payment_method: async ({ input, supabase, userId }) => {
+    const p = DeletePaymentMethodInput.safeParse(input);
+    if (!p.success) return badInput();
+    return softDeleteRecord(supabase, "payment_method", p.data.payment_method_id, userId, "delete_payment_method");
+  },
+
+  list_categories: async ({ input, supabase, userId }) => {
+    const p = ListCategoriesInput.safeParse(input);
+    if (!p.success) return badInput();
+    let query = supabase.from("categories").select("*").eq("user_id", userId);
+    if (p.data.type) query = query.eq("type", p.data.type);
+    const { data, error } = await query.order("name");
+    if (error) return dbErr("list_categories", error);
+    const categories = liveRows(data).map(({ id, name, type }) => ({ id, name, type }));
+    return {
+      success: true,
+      message: `Found ${categories.length} categories`,
+      data: categories,
+    };
+  },
+
+  create_category: async ({ input, supabase, userId }) => {
+    const p = CreateCategoryInput.safeParse(input);
+    if (!p.success) return badInput();
+    const { data, error } = await supabase
+      .from("categories")
+      .insert({ user_id: userId, name: p.data.name, type: p.data.type })
+      .select("id, name, type")
+      .single();
+    if (error?.code === "23505")
+      return { success: false, message: `An ${p.data.type} category with that name already exists.` };
+    if (error) return dbErr("create_category", error);
+    return { success: true, message: `Created ${p.data.type} category "${p.data.name}"`, data };
+  },
+
+  update_category: async ({ input, supabase, userId }) => {
+    const p = UpdateCategoryInput.safeParse(input);
+    if (!p.success) return badInput();
+    const { data: existing } = await supabase
+      .from("categories")
+      .select("*")
+      .eq("id", p.data.category_id)
+      .eq("user_id", userId)
+      .maybeSingle();
+    if (!existing || existing.deleted_at) return notOwned("Category");
+    const previousName = existing.name;
+    const { data, error } = await supabase
+      .from("categories")
+      .update({ name: p.data.name })
+      .eq("id", p.data.category_id)
+      .eq("user_id", userId)
+      .select("id, name, type")
+      .single();
+    if (error?.code === "23505")
+      return { success: false, message: "A category with that name already exists." };
+    if (error) return dbErr("update_category", error);
+    return {
+      success: true,
+      message: `Renamed category "${previousName}" to "${p.data.name}". Past transactions keep the old name.`,
+      data,
+    };
+  },
+
+  delete_category: async ({ input, supabase, userId }) => {
+    const p = DeleteCategoryInput.safeParse(input);
+    if (!p.success) return badInput();
+    return softDeleteRecord(supabase, "category", p.data.category_id, userId, "delete_category");
   },
 
   log_expense: async ({ input, supabase, userId, today }) => {

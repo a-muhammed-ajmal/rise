@@ -4,8 +4,9 @@
 // with a service-role client that bypasses RLS.
 import { z } from "zod";
 import { DELETABLE, DELETABLE_ENTITIES } from "@/lib/ai/deletable";
-import { dbErr, badInput, DEFAULT_PAGE_SIZE, pageOf, pagedResult, rangeFor, displayValue, describeRecord, detachChildren, restoreRecord, type ToolHandlers } from "./shared";
+import { dbErr, badInput, DEFAULT_PAGE_SIZE, pageOf, pagedResult, rangeFor, describeRecord, detachChildren, restoreRecord, type ToolHandlers } from "./shared";
 import { uuid, offsetInput } from "./schemas";
+import { displayValue } from "@/lib/records/label";
 
 // ─── Recycle bin ──────────────────────────────────────────────────────────────
 const deletableEntity = z.enum(DELETABLE_ENTITIES);
@@ -59,7 +60,7 @@ export const recycleBinHandlers = {
         .range(from, to);
       if (error) return dbErr("list_deleted", error);
       // Widened because the table is chosen at runtime: `data` is a union of
-      // 17 row-array types, which pageOf's single type parameter cannot infer.
+      // 19 row-array types, which pageOf's single type parameter cannot infer.
       const rows: unknown[] | null = data;
       return pagedResult(
         `deleted ${meta.plural}`,

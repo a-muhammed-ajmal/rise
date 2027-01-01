@@ -61,10 +61,11 @@ const wallet = (id: string, name: string, order: number): PaymentMethod => ({
   display_order: order,
   created_at: "2026-11-01T00:00:00Z",
   updated_at: "2026-11-01T00:00:00Z",
+  deleted_at: null,
 });
 const WALLETS = [wallet("w-botim", "Botim", 0), wallet("w-mashreq", "Mashreq", 1), wallet("w-cash", "Cash", 2)];
 const CATEGORIES: Category[] = [
-  { id: "c1", user_id: "u1", name: "Food", type: "expense", created_at: "2026-11-01T00:00:00Z" },
+  { id: "c1", user_id: "u1", name: "Food", type: "expense", created_at: "2026-11-01T00:00:00Z", deleted_at: null },
 ];
 
 const debt = (over: Partial<Debt>): Debt => ({

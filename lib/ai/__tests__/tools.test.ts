@@ -30,8 +30,8 @@ describe("AUTO_TOOLS", () => {
     expect(names).toContain("search_data");
   });
 
-  it("has 65 auto-execute tools", () => {
-    expect(AUTO_TOOLS).toHaveLength(65);
+  it("has 70 auto-execute tools", () => {
+    expect(AUTO_TOOLS).toHaveLength(70);
   });
 
   // Reading the bin and undoing a delete are both non-destructive, so they
@@ -77,8 +77,8 @@ describe("REVERSIBLE_TOOLS", () => {
     expect(names).toEqual(Object.keys(DELETE_TOOL_TARGETS).sort());
   });
 
-  it("has 17 reversible deletes", () => {
-    expect(REVERSIBLE_TOOLS).toHaveLength(17);
+  it("has 19 reversible deletes", () => {
+    expect(REVERSIBLE_TOOLS).toHaveLength(19);
   });
 
   // The tier's whole justification is that everything in it can be undone.
@@ -88,9 +88,28 @@ describe("REVERSIBLE_TOOLS", () => {
     expect(bad).toEqual([]);
   });
 
+  // A description is what the model tells the user, so "permanently" on a
+  // recycle-bin delete made it warn about a loss that does not happen.
+  it("says every delete goes to the recycle bin", () => {
+    for (const tool of REVERSIBLE_TOOLS) {
+      expect(tool.description, tool.name).not.toMatch(/permanent/i);
+      expect(tool.description, tool.name).toMatch(/restore_record/);
+    }
+  });
+
   it("every soft delete has a handler target in the shared registry", () => {
     for (const tool of REVERSIBLE_TOOLS) {
       expect(DELETE_TOOL_TARGETS[tool.name ?? ""]).toBeDefined();
+    }
+  });
+});
+
+// The system prompt no longer lists the gated tools: it tells the model to look
+// for this marker, so a gated tool without it would be described wrongly.
+describe("approval marker", () => {
+  it("is on every tool the chat route gates", () => {
+    for (const tool of [...REVERSIBLE_TOOLS, ...APPROVAL_TOOLS]) {
+      expect(tool.description, tool.name).toContain("REQUIRES USER APPROVAL");
     }
   });
 });

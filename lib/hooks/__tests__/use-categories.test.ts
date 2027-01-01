@@ -24,6 +24,9 @@ vi.mock("@/lib/supabase/client", () => ({
   createClient: () => mockSupabase,
 }));
 
+vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
+
+import { toast } from "sonner";
 import { useCategories } from "../use-categories";
 
 function setupQueryResolve(data: unknown, error: unknown = null) {
@@ -131,7 +134,7 @@ describe("useCategories", () => {
     expect(mockQueryChain.eq).toHaveBeenCalledWith("id", "c-1");
   });
 
-  it("deleteCategory removes by id and refreshes", async () => {
+  it("deleteCategory moves the category to the recycle bin and refreshes", async () => {
     setupQueryResolve([]);
     const { result } = renderHook(() => useCategories());
     await waitFor(() => expect(result.current.loading).toBe(false));
@@ -140,8 +143,32 @@ describe("useCategories", () => {
       await result.current.deleteCategory("c-1");
     });
 
-    expect(mockQueryChain.delete).toHaveBeenCalled();
+    expect(mockQueryChain.update).toHaveBeenCalledWith({ deleted_at: expect.any(String) });
+    expect(mockQueryChain.delete).not.toHaveBeenCalled();
     expect(mockQueryChain.eq).toHaveBeenCalledWith("id", "c-1");
+  });
+
+  it("answers false and explains when a write is refused", async () => {
+    const { result } = renderHook(() => useCategories());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    setupQueryResolve(null, { code: "23505", message: "duplicate" });
+    await act(async () => {
+      expect(await result.current.updateCategory("c-1", "Food")).toBe(false);
+      expect(await result.current.deleteCategory("c-1")).toBe(false);
+    });
+    expect(toast.error).toHaveBeenCalledWith("A category with that name already exists");
+    expect(toast.error).toHaveBeenCalledWith("Failed to delete category");
+  });
+
+  it("leaves categories in the recycle bin out of the list", async () => {
+    setupQueryResolve([
+      { id: "c-1", name: "Food", type: "expense", deleted_at: null },
+      { id: "c-2", name: "Old", type: "expense", deleted_at: "2026-06-01T00:00:00Z" },
+    ]);
+    const { result } = renderHook(() => useCategories());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.categories.map((category) => category.id)).toEqual(["c-1"]);
   });
 
   it("exposes fetchCategories function", async () => {

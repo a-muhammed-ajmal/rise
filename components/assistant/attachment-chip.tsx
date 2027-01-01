@@ -14,13 +14,12 @@ export type AttachmentChipProps = {
   category: ChatAttachmentCategory;
   mime_type: string;
   status: AttachmentStatus;
-  progress: number;
   errorMessage?: string;
   previewUrl?: string;
   onRemove: (id: string) => void;
 };
 
-function formatBytes(bytes: number): string {
+export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
@@ -52,7 +51,6 @@ export function AttachmentChip({
   category,
   mime_type,
   status,
-  progress,
   errorMessage,
   previewUrl,
   onRemove,
@@ -109,16 +107,6 @@ export function AttachmentChip({
           </Button>
         )}
       </div>
-
-      {/* Upload progress */}
-      {isUploading && (
-        <div className="w-full h-1 bg-border rounded-full overflow-hidden">
-          <div
-            className="h-full bg-brand rounded-full transition-all duration-300"
-            style={{ width: `${progress}%` }}
-          />
-        </div>
-      )}
 
       {/* Status label */}
       <StatusLabel status={status} category={category} />

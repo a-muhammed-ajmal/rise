@@ -34,14 +34,20 @@ export function HabitDashboardSection({ habits, logs }: Props) {
   const router = useRouter();
   const [viewHabit, setViewHabit] = useState<Habit | null>(null);
   const today = todayISO();
-  const [logMap, setLogMap] = useState<Map<string, boolean>>(
-    () =>
-      new Map(
-        logs
-          .filter((l) => l.logged_date === today)
-          .map((l) => [l.habit_id, l.completed]),
-      ),
-  );
+  // Marked here and not reloaded yet. New logs replace it: they hold these marks
+  // and whatever another device did.
+  const [marks, setMarks] = useState<ReadonlyMap<string, boolean>>(new Map());
+  const [seenLogs, setSeenLogs] = useState(logs);
+  if (seenLogs !== logs) {
+    setSeenLogs(logs);
+    setMarks(new Map());
+  }
+  const logMap = new Map([
+    ...logs
+      .filter((l) => l.logged_date === today)
+      .map((l): [string, boolean] => [l.habit_id, l.completed]),
+    ...marks,
+  ]);
   const [expanded, setExpanded] = useState(false);
 
   // Streaks count back from yesterday, so marking today never changes them.
@@ -56,7 +62,10 @@ export function HabitDashboardSection({ habits, logs }: Props) {
   async function mark(habit: Habit, completed: boolean) {
     const supabase = createClient();
     const userId = await currentUserId();
-    if (!userId) return;
+    if (!userId) {
+      toast.error("Your session expired. Please sign in again.");
+      return;
+    }
     const { error } = await supabase.from("habit_logs").upsert(
       {
         user_id: userId,
@@ -76,7 +85,7 @@ export function HabitDashboardSection({ habits, logs }: Props) {
       );
       return;
     }
-    setLogMap((m) => new Map(m).set(habit.id, completed));
+    setMarks((m) => new Map(m).set(habit.id, completed));
     router.refresh();
   }
 

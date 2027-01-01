@@ -1,5 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Database, Debt, PaymentMethod } from "@/lib/types/database";
+import { addDaysISO, todayDOW } from "@/lib/format";
+import { touchBaseFilter } from "@/lib/home";
+import type { Contact, Database, Debt, Goal, Habit, HabitLog, PaymentMethod } from "@/lib/types/database";
+import { STREAK_WINDOW_DAYS } from "@/lib/wellness/streak";
 import { needsAttention, type AttentionItem } from "@/lib/finance/attention";
 import {
   budgetLines,
@@ -13,9 +16,13 @@ import {
   summarizeNetWorth,
   type NetWorthSummary,
 } from "@/lib/finance/net-worth";
-import { TRANSACTION_PAGE_SIZE } from "./finance";
+import { allRows } from "./all-rows";
+import { liveRows } from "./live-rows";
 
-// The money half of the Home page: the Net worth dropdown and the Needs
+// What Home loads besides its tasks. Every loader throws on an error, so a failed
+// read is never shown as an empty list.
+//
+// The money half: the Net worth dropdown and the Needs
 // attention card. It runs the same arithmetic as the Finance page (summarizeNetWorth,
 // budgetLines, needsAttention) so the two never disagree — but loads only what
 // those figures need instead of the whole transaction history.
@@ -52,9 +59,8 @@ async function loadBudgetSpending(
     periods[0].end,
   );
 
-  const rows: SpendRow[] = [];
-  for (let from = 0; ; from += TRANSACTION_PAGE_SIZE) {
-    const { data, error } = await supabase
+  return allRows((from, to) =>
+    supabase
       .from("transactions")
       .select("type, category, amount, date")
       .is("deleted_at", null)
@@ -62,12 +68,9 @@ async function loadBudgetSpending(
       .gte("date", start)
       .lte("date", end)
       .order("date", { ascending: false })
-      .range(from, from + TRANSACTION_PAGE_SIZE - 1);
-    if (error) throw new Error(error.message);
-    rows.push(...(data ?? []));
-    if (!data || data.length < TRANSACTION_PAGE_SIZE) break;
-  }
-  return rows;
+      .order("id", { ascending: true })
+      .range(from, to),
+  );
 }
 
 export async function loadHomeMoney(
@@ -77,7 +80,7 @@ export async function loadHomeMoney(
   const [wallets, debts, budgets] = await Promise.all([
     supabase
       .from("payment_methods")
-      .select("id, name, balance, color")
+      .select("*")
       .eq("is_active", true)
       .order("display_order", { ascending: true }),
     supabase
@@ -94,6 +97,7 @@ export async function loadHomeMoney(
   if (debts.error) throw new Error(debts.error.message);
   if (budgets.error) throw new Error(budgets.error.message);
 
+  const activeWallets = liveRows(wallets.data);
   const openDebts = debts.data ?? [];
   const standing = standingBudgets(budgets.data ?? []);
   const spending =
@@ -107,14 +111,14 @@ export async function loadHomeMoney(
     ]),
   );
 
-  const walletBalance = (wallets.data ?? []).reduce(
+  const walletBalance = activeWallets.reduce(
     (sum, w) => sum + Number(w.balance),
     0,
   );
 
   return {
     netWorth: summarizeNetWorth(walletBalance, openDebts),
-    wallets: wallets.data ?? [],
+    wallets: activeWallets.map(({ id, name, balance, color }) => ({ id, name, balance, color })),
     debts: sortByDueDate(openDebts).map(({ id, creditor, type, amount, due_date }) => ({
       id,
       creditor,
@@ -129,4 +133,75 @@ export async function loadHomeMoney(
       today,
     }),
   };
+}
+
+export type HomeHabits = {
+  /** Active habits scheduled for today. */
+  habits: Habit[];
+  /** Their logs over the streak window, today included. */
+  logs: Pick<HabitLog, "habit_id" | "completed" | "logged_date">[];
+};
+
+export async function loadHomeHabits(
+  supabase: SupabaseClient<Database>,
+  today: string,
+): Promise<HomeHabits> {
+  const habits = await supabase
+    .from("habits")
+    .select("*")
+    .is("deleted_at", null)
+    .eq("active", true)
+    .contains("target_days", [todayDOW()])
+    .order("reminder_time", { ascending: true, nullsFirst: false });
+  if (habits.error) throw new Error(habits.error.message);
+  if (habits.data.length === 0) return { habits: [], logs: [] };
+
+  const logs = await supabase
+    .from("habit_logs")
+    .select("habit_id, completed, logged_date")
+    .is("deleted_at", null)
+    .in(
+      "habit_id",
+      habits.data.map((habit) => habit.id),
+    )
+    .gte("logged_date", addDaysISO(today, -STREAK_WINDOW_DAYS))
+    .lte("logged_date", today);
+  if (logs.error) throw new Error(logs.error.message);
+  return { habits: habits.data, logs: logs.data };
+}
+
+/** The three active goals that need attention soonest. */
+export async function loadHomeGoals(supabase: SupabaseClient<Database>): Promise<Goal[]> {
+  const { data, error } = await supabase
+    .from("goals")
+    .select("*")
+    .is("deleted_at", null)
+    .eq("status", "active")
+    .order("target_date", { ascending: true, nullsFirst: false })
+    .order("progress", { ascending: false })
+    .limit(3);
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+export type HomeFollowUp = Pick<
+  Contact,
+  "id" | "name" | "email" | "phone" | "company" | "stage" | "last_contacted_at"
+>;
+
+/** The three contacts that have waited longest. */
+export async function loadHomeFollowUps(
+  supabase: SupabaseClient<Database>,
+  today: string,
+): Promise<HomeFollowUp[]> {
+  const { data, error } = await supabase
+    .from("contacts")
+    .select("id, name, email, phone, company, stage, last_contacted_at")
+    .is("deleted_at", null)
+    .neq("type", "personal")
+    .or(touchBaseFilter(today))
+    .order("last_contacted_at", { ascending: true, nullsFirst: true })
+    .limit(3);
+  if (error) throw new Error(error.message);
+  return data;
 }

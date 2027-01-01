@@ -1,19 +1,5 @@
 import type { NextConfig } from "next";
-
-const contentSecurityPolicy = [
-  "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : ""}`,
-  "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob: https://*.supabase.co",
-  "font-src 'self' data:",
-  "connect-src 'self' https://*.supabase.co wss://*.supabase.co",
-  "media-src 'self' blob: https://*.supabase.co",
-  "object-src 'none'",
-  "base-uri 'self'",
-  "form-action 'self' https://claude.ai https://claude.com",
-  "frame-ancestors 'none'",
-  "upgrade-insecure-requests",
-].join("; ");
+import { contentSecurityPolicy } from "./lib/csp";
 
 const nextConfig: NextConfig = {
   experimental: {
@@ -46,7 +32,9 @@ const nextConfig: NextConfig = {
       {
         source: "/:path*",
         headers: [
-          { key: "Content-Security-Policy", value: contentSecurityPolicy },
+          // For what proxy.ts skips, such as /offline: nothing makes a nonce there.
+          // Every other page gets a stricter policy from proxy.ts.
+          { key: "Content-Security-Policy", value: contentSecurityPolicy("'unsafe-inline'") },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "X-Frame-Options", value: "DENY" },

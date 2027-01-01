@@ -8,12 +8,12 @@ Living specification for the RISE codebase. Describes what is currently implemen
 
 | Metric | Value |
 | --- | --- |
-| Test count | 1825 passing across 98 test files |
-| Line coverage | 97.51% on `lib/**` |
-| Migrations | 28 files (001–023 plus 5 timestamped migrations: 3 hardening, 1 `avatars` bucket, 1 push reminders) |
+| Test count | 2080 passing across 120 test files |
+| Line coverage | 99.19% on `lib/**` |
+| Migrations | 29 files (001–023 plus 6 timestamped migrations: 3 hardening, 1 `avatars` bucket, 1 push reminders, 1 wallet and category bin with live sync) |
 | DB tables | 33 (RLS enabled on all) |
-| AI tools | 65 AUTO + 17 REVERSIBLE + 9 APPROVAL = 91 total |
-| Last feature shipped | Phase 44 — Visual refresh: icons, menus, popups, cards, background and motion share one look on every page (2026-12-29) |
+| AI tools | 70 AUTO + 19 REVERSIBLE + 9 APPROVAL = 98 total (a chat turn about one area sends only that area's tools) |
+| Last feature shipped | Phase 47 — Recycle bin, search everywhere, live sync, lighter AI turns, stricter browser protection (2027-01-01) |
 
 _Update this table each time a phase completes or metrics change._
 
@@ -31,7 +31,7 @@ Built for one person (UAE-based): AED currency, DD/MM/YYYY dates, 12-hour time.
 
 | Concern | Constraint |
 | --- | --- |
-| Framework | Next.js 16.3.5 (App Router) — `proxy.ts` replaces `middleware.ts` at the project root |
+| Framework | Next.js 16.5.1 (App Router) — `proxy.ts` replaces `middleware.ts` at the project root |
 | Language | TypeScript strict — no `any`, no type assertions |
 | Styling | Tailwind CSS v4 + shadcn/ui built on `@base-ui/react` |
 | AI provider | Google Gemini 3.5 Flash-Lite (`@google/genai ^2.10.0`) — function calling via `FunctionDeclaration` / `Type.*` schema format |
@@ -86,7 +86,7 @@ Canonical specification: [.claude/skills/frontend-design/DESIGN_SYSTEM.md](.clau
 
 | Metric | Target |
 | --- | --- |
-| Test coverage | ≥ 85% line on `lib/**` excluding `lib/types/` (current: 94.39% — target met) |
+| Test coverage | ≥ 85% line on `lib/**` excluding `lib/types/` (current: 99.19% — target met) |
 | Build | `next build` exits 0; 0 TypeScript errors |
 | Lint | ESLint exits 0; 0 errors, 0 warnings (previously-tracked warnings cleared 2026-07-04) |
 | SSE first chunk | < 3 s under normal Gemini API latency |
@@ -124,7 +124,7 @@ Second leg for approved tools: same endpoint with the signed `approvalToken`, re
 
 ### AI tool set
 
-**AUTO_TOOLS** (execute immediately, 65 total):
+**AUTO_TOOLS** (execute immediately, 70 total):
 
 | Group | Tools |
 | --- | --- |
@@ -134,6 +134,7 @@ Second leg for approved tools: same endpoint with the signed `approvalToken`, re
 | Milestones (5) | `create_milestone` · `list_milestones` · `update_milestone` · `complete_milestone` · `reopen_milestone` |
 | Habits (6) | `log_habit` · `list_habits` · `create_habit` · `update_habit` · `update_habit_log` · `list_habit_logs` |
 | Finance (4) | `list_payment_methods` · `log_expense` · `log_income` · `list_transactions` |
+| Wallets & categories (5) | `create_payment_method` · `update_payment_method` · `list_categories` · `create_category` · `update_category` |
 | Budgets (3) | `list_budgets` · `create_budget` · `update_budget` |
 | Debts (2) | `list_debts` · `create_debt` |
 | Contacts (3) | `list_contacts` · `add_contact` · `update_contact` |
@@ -146,10 +147,11 @@ Second leg for approved tools: same endpoint with the signed `approvalToken`, re
 | Focus sessions (3) | `list_focus_sessions` · `create_focus_session` · `update_focus_session` |
 | Analytics & Search (3) | `get_daily_briefing` · `get_analytics` · `search_data` |
 | Personal Memory (2) | `remember_user_fact` · `recall_memories` |
+| WhatsApp (2) | `set_whatsapp_reminders` · `list_whatsapp_reminders` |
 | Recycle bin (2) | `list_deleted` · `restore_record` |
 
-**REVERSIBLE_TOOLS** (soft delete — confirmed in the app chat, but exposed over MCP, 17 total):
-`delete_task` · `delete_project` · `delete_goal` · `delete_milestone` · `delete_habit` · `delete_habit_log` · `delete_transaction` · `delete_budget` · `delete_debt` · `delete_contact` · `delete_interaction` · `delete_note` · `delete_document` · `delete_link` · `delete_journal_entry` · `delete_review` · `delete_focus_session`
+**REVERSIBLE_TOOLS** (soft delete — confirmed in the app chat, but exposed over MCP, 19 total):
+`delete_task` · `delete_project` · `delete_goal` · `delete_milestone` · `delete_habit` · `delete_habit_log` · `delete_transaction` · `delete_budget` · `delete_debt` · `delete_contact` · `delete_interaction` · `delete_note` · `delete_document` · `delete_link` · `delete_journal_entry` · `delete_review` · `delete_focus_session` · `delete_payment_method` · `delete_category`
 
 **APPROVAL_TOOLS** (SSE pauses, user clicks Approve, second POST executes, 9 total):
 `purge_record` · `bulk_delete_records` · `forget_user_fact` · `bulk_complete_tasks` · `bulk_update_task_priority` · `update_transaction` · `update_debt` · `create_transfer` · `create_adjustment`
@@ -158,11 +160,13 @@ The tier split is about **MCP reach, not the in-app gate** — both REVERSIBLE a
 
 `log_expense` / `log_income` stay AUTO but the chat route escalates them to the same signed-approval flow above AED 500 or on an ambiguous payload (`lib/ai/financial-safety.ts`).
 
+**Tool routing:** `lib/ai/tool-routing.ts` picks the areas a turn is about from the latest messages and recent tool calls, and sends only those schemas plus a small core. No match sends all of them, and `load_more_tools` (handled by the route) adds an area mid-turn. It decides what the model sees, never what it may do: approval is checked by name in the route.
+
 > Tool schemas use Google GenAI's `FunctionDeclaration` format (`Type.OBJECT`, `Type.STRING`, etc.) from `@google/genai` — not the Anthropic `input_schema` format.
 
-### Data model (33 Supabase tables, all RLS-enabled, 28 migration files)
+### Data model (33 Supabase tables, all RLS-enabled, 29 migration files)
 
-> **Soft delete (022).** 17 tables carry `deleted_at timestamptz DEFAULT NULL` — every table with a `delete_*` tool: `tasks`, `projects`, `goals`, `milestones`, `habits`, `habit_logs`, `transactions`, `budgets`, `debts`, `contacts`, `interactions`, `notes`, `documents`, `links`, `journal_entries`, `reviews`, `focus_sessions`. Infrastructure, identity, audit, subscription, memory, and configuration tables are excluded.
+> **Soft delete (022, and 20270101090000 for wallets and categories).** 19 tables carry `deleted_at timestamptz DEFAULT NULL` — every table with a `delete_*` tool: `tasks`, `projects`, `goals`, `milestones`, `habits`, `habit_logs`, `transactions`, `budgets`, `debts`, `contacts`, `interactions`, `notes`, `documents`, `links`, `journal_entries`, `reviews`, `focus_sessions`, `payment_methods`, `categories`. Infrastructure, identity, audit, subscription, memory, and configuration tables are excluded.
 >
 > `deleted_at IS NULL` is **not** folded into the RLS SELECT policies — that would make the recycle bin and restore unreadable, and would not cover the service-role paths (MCP, push reminders) that bypass RLS anyway. Filtering is explicit at the query layer and guarded by tests in `execute-tool.test.ts`.
 >
@@ -233,10 +237,24 @@ Explicit user facts and blocks of older conversation turns are embedded via Voya
 
 ### Real-time subscriptions
 
-Hooks subscribe to Supabase Realtime channels for live UI updates without polling:
+Every module updates by itself when another device, the assistant or an MCP client changes something. `useLiveRefresh(tables, refresh)` (`lib/hooks/use-live-refresh.ts`) is the only subscription in the app:
 
-| Hook | Channel | Events |
-| --- | --- | --- |
+| Screen | Tables |
+| --- | --- |
+| Tasks, Projects | `tasks` · `projects` |
+| Finance | `transactions` · `payment_methods` · `categories` · `budgets` · `debts` |
+| Wellness | `habits` · `habit_logs` |
+| Goals | `goals` · `milestones` · `journal_entries` |
+| CRM | `contacts` · `interactions` |
+| Knowledge | `notes` · `links` |
+| Home, Analytics | every table they show, through `components/layout/page-sync.tsx` |
+
+- It answers any change with one refetch (300 ms after the last one), so a soft delete, which arrives as an UPDATE, still removes the row: the refetch filters `deleted_at IS NULL`.
+- It also refetches when the socket reconnects and when the app returns from 15 s or more in the background, because missed changes are never replayed.
+- The tables must be in the `supabase_realtime` publication (migration 20270101090000). Without it the screens work as before, without live updates.
+- RLS decides which rows are announced; the channel is removed on unmount.
+
+--- | --- | --- |
 | `use-tasks.ts` | `tasks` | `postgres_changes` on `public.tasks` (INSERT / UPDATE / DELETE) |
 | `use-projects.ts` | `projects` | `postgres_changes` on `public.projects` |
 
@@ -293,7 +311,7 @@ RISE ships Claude Code skills and commands that enforce architectural patterns d
 - All 8 module pages (productivity, finance, wellness, goals, CRM, knowledge, analytics, assistant) render without runtime errors.
 - AI assistant streams text and executes approved tool calls end-to-end.
 - `npm run build` exits 0 (0 TypeScript errors, 0 lint warnings).
-- `npm run test:coverage` reports ≥ 85% line coverage over `lib/**` (excluding `lib/types/`). Current: 1056 tests, 94.5%.
+- `npm run test:coverage` reports ≥ 85% line coverage over `lib/**` (excluding `lib/types/`). Current: 2080 tests, 99.19%.
 - Pushing `main` produces a working Vercel production deployment.
 
 ---
@@ -336,11 +354,8 @@ No phase is currently in progress. Define the next feature area here before star
 
 Candidate areas (not prioritized):
 
-- Task attachments UI (storage bucket `task-attachments` created in migration 006; no upload UI yet)
 - Analytics deep-dive: per-category spending charts, habit streak history
-- Multimodal chat input — image, file, and audio upload support in the AI assistant via Supabase Storage with per-user RLS
 - Habit UX improvements — revised creation form with time/reminder settings, repeat-frequency dropdown, icon removal, green tick / red cross done/not-done marking on habit cards, read-time auto-fail logic for unmarked past days
-- AI wallet/category management — `create_payment_method` / `update_payment_method` / `delete_payment_method` and category CRUD tools; deliberately excluded from Phase 22 because `payment_methods`/`categories` have no `deleted_at` column yet — needs a soft-delete migration first (see Decision Log, 2026-09-03)
 
 ---
 
@@ -392,3 +407,4 @@ Candidate areas (not prioritized):
 | 44 | Visual refresh | 2026-12-29 | `app/globals.css` (canvas, radii, shadows, `--fill-*`, tones, popup and list motion; the coloured rule on cards is now a corner glow), `components/ui/{icon-tile,launch-tile,row-menu-trigger,empty-state,fab,color-swatches,toaster}.tsx` (new shared pieces) and every primitive beside them, `components/layout/nav-items.ts` (one list for the sidebar, phone bar and More; More is marked on its own pages), `components/productivity/{picker-overlay,date-field}.tsx` (new: pickers open above dialogs and Escape closes only the picker), every module view and loading screen. Fixed on the way: ⋮ menus and delete buttons that only showed on hover, raw stored values in select fields, the Assistant's message box under the phone bar, near-black borders on project columns, and delete texts that said "permanently" for records that go to the recycle bin; no schema changes; 1797 tests, 97.45% line coverage |
 | 45 | Home: animated quote, matching tiles, one-line Focus | 2026-12-30 | `components/dashboard/motivational-quote.tsx` (no quotation mark; a navy panel where the words rise in one after another, CSS only, one sentence for screen readers), `components/dashboard/stat-card.tsx` + `tasks-stat-card.tsx` (every tile has the same icon, label, figure and caption; the habits bar and the AED prefix are gone; Tasks reads "Due today" and says "All clear" only at zero), `components/dashboard/focus-tasks-section.tsx` (one line while no focus task is chosen; the task popup stays open when the last one is unfocused), `app/(app)/home-view.tsx` + `app/globals.css` (one figure size for the three tiles), `app/(app)/loading.tsx`; no schema change |
 | 46 | Home: light rotating quote, small figure tiles, net worth dropdown | 2026-12-30 | `lib/quotes.ts` (new: 35 kept lines with their main points marked, a new one every 15 minutes in a shuffled order worked out from the clock, each line once per round), `components/dashboard/motivational-quote.tsx` (light two-colour panel, Lora 600, highlighted main points; changes by itself and catches up after the phone sleeps), `components/dashboard/money-dropdown.tsx` (new: net worth bar that opens to wallets and available cash, money lent, money borrowed, and the total), `components/dashboard/stat-card.tsx` + `task-stat-cards.tsx` (icon and label on one line, figure only, one background colour each; Tasks as done/total, new All tasks tile in place of Net worth), `lib/hooks/use-task-counts.ts` + `loadTaskCounts()` in `lib/data/tasks.ts`, `lib/data/home.ts` (wallet list and open debts); no schema change |
+| 47 | Recycle bin, search, live sync and hardening | 2027-01-01 | `app/(app)/settings/recycle-bin/` (new: find, restore, delete for good, empty), `components/search/` + `lib/data/search.ts` (new: Ctrl/Cmd + K or the search button finds records, opens pages and starts quick actions; results open through `?task=`-style links), `lib/hooks/use-live-refresh.ts` (new), `lib/ai/tool-routing.ts` (new: 68–81% fewer tool definitions on a turn about one area), `supabase/migrations/20270101090000_wallet_category_bin_and_live_sync.sql`, `lib/assistant/` + `components/assistant/` (the 1,556-line chat view split; **fix:** switching chats while an answer was arriving could save it over the other chat; Stop now stops further actions), goals, CRM, knowledge, wellness, projects and tasks views split into dialogs loaded on demand, `proxy.ts` + `lib/csp.ts` (a script nonce per request replaces `unsafe-inline`), `lib/data/all-rows.ts` (**fix:** Analytics stopped at 1,000 rows), `lib/data/home.ts` (**fix:** a failed read on Home looked like an empty list), `focus-timer-dialog.tsx` (logs the minutes really spent), `log_habit` (asks when several habits match); 2080 tests, 99.19% line coverage |

@@ -29,10 +29,6 @@ interface TaskCardProps {
   /** Name of the task's project, resolved by the parent. Shown on the meta row. */
   projectName?: string | null;
   // Retained for caller compatibility; secondary actions now live in the task popup.
-  onUpdate?: (id: string, data: Partial<Task>) => Promise<void>;
-  onDelete?: (id: string) => void;
-  onDuplicate?: (id: string) => void;
-  onStar?: (id: string) => void;
   showMenu?: boolean;
   // Bulk selection
   bulkMode?: boolean;

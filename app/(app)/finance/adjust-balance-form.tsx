@@ -29,7 +29,7 @@ export function AdjustBalanceForm({
     currentBalance: number,
     targetBalance: number,
     reason: string
-  ) => Promise<void>;
+  ) => Promise<boolean>;
 }) {
   const [newBalance, setNewBalance] = useState("");
   const [reason, setReason] = useState("");
@@ -42,10 +42,11 @@ export function AdjustBalanceForm({
     }
   }, [open, paymentMethod]);
 
-  if (!paymentMethod) return null;
+  const wallet = paymentMethod;
+  if (!wallet) return null;
 
   const targetValue = parseFloat(newBalance);
-  const delta = isNaN(targetValue) ? null : targetValue - paymentMethod.balance;
+  const delta = isNaN(targetValue) ? null : targetValue - wallet.balance;
   const deltaLabel =
     delta === null
       ? null
@@ -57,16 +58,11 @@ export function AdjustBalanceForm({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!reason.trim() || delta === null) return;
+    if (!wallet || !reason.trim() || delta === null) return;
     setSaving(true);
     try {
-      await onAdjust(
-        paymentMethod!.id,
-        paymentMethod!.balance,
-        targetValue,
-        reason.trim()
-      );
-      onOpenChange(false);
+      const adjusted = await onAdjust(wallet.id, wallet.balance, targetValue, reason.trim());
+      if (adjusted) onOpenChange(false);
     } finally {
       setSaving(false);
     }
@@ -76,13 +72,13 @@ export function AdjustBalanceForm({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="md:max-w-md">
         <DialogHeader icon={SlidersHorizontal} tone="finance">
-          <DialogTitle>Adjust Balance — {paymentMethod.name}</DialogTitle>
+          <DialogTitle>Adjust Balance — {wallet.name}</DialogTitle>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-1">
             <Label>Current balance</Label>
             <p className="font-mono text-sm text-muted-foreground">
-              {formatAED(paymentMethod.balance)}
+              {formatAED(wallet.balance)}
             </p>
           </div>
 

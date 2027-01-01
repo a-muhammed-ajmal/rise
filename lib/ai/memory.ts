@@ -1,3 +1,4 @@
+import { escapeLike } from "@/lib/data/search";
 import { createClient } from "@/lib/supabase/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/lib/types/database";
@@ -119,7 +120,7 @@ export async function retrieveMemories(
     .select("content, metadata")
     .eq("user_id", userId)
     .neq("memory_type", "user_fact")
-    .ilike("content", `%${queryText.slice(0, 100)}%`)
+    .ilike("content", `%${escapeLike(queryText.slice(0, 100))}%`)
     .order("created_at", { ascending: false })
     .limit(count);
 

@@ -5,7 +5,7 @@ import { currentUserId } from "@/lib/supabase/current-user";
 import { type ElementType, useEffect, useState, useRef } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useTheme } from "@/lib/hooks/use-theme";
@@ -28,6 +28,7 @@ import {
   Info,
   Camera,
   Loader2,
+  Trash2,
 } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { IconTile, type Tone } from "@/components/ui/icon-tile";
@@ -395,6 +396,13 @@ export function SettingsView({
             <Download className="w-4 h-4" />
             {exporting ? "Exporting…" : "Export all data"}
           </Button>
+          <p className="border-t border-border pt-3 text-sm text-muted-foreground">
+            Deleted something by mistake? Bring it back from the recycle bin.
+          </p>
+          <Link href="/settings/recycle-bin" className={buttonVariants({ variant: "outline", size: "sm" })}>
+            <Trash2 aria-hidden="true" />
+            Open recycle bin
+          </Link>
         </CardContent>
       </Card>
 
@@ -410,8 +418,8 @@ export function SettingsView({
         </CardHeader>
         <CardContent>
           <p className="text-sm text-muted-foreground">
-            The AI assistant requires your approval before deleting data, converting leads, or making
-            bulk changes. All writes are logged and reversible where possible.
+            The AI assistant asks you before it deletes anything, changes many items at once, or moves
+            larger amounts of money. What it deletes goes to the recycle bin.
           </p>
         </CardContent>
       </Card>

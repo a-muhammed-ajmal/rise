@@ -1,6 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { cachedJwks } from "@/lib/supabase/jwks";
-import { loadLatestConversation } from "@/lib/data/modules";
+import { loadLatestConversation } from "@/lib/data/conversations";
 import { takeSnapshot } from "@/lib/data/snapshot";
 import { AssistantView } from "./assistant-view";
 

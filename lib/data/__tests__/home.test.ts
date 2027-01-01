@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { loadHomeMoney } from "../home";
-import { TRANSACTION_PAGE_SIZE } from "../finance";
+import { loadHomeFollowUps, loadHomeGoals, loadHomeHabits, loadHomeMoney } from "../home";
+import { PAGE_SIZE } from "../all-rows";
 
 // ─── Supabase mock ───────────────────────────────────────────────────────────
 // Each from() call is one query: its chained calls are recorded, and its result
@@ -29,7 +29,7 @@ function mockClient(results: Record<string, Result | Result[]>) {
         error: result.error ?? null,
       });
     const q: Record<string, unknown> = {};
-    for (const m of ["select", "eq", "is", "gte", "lte", "order", "range"]) {
+    for (const m of ["select", "eq", "neq", "is", "in", "or", "contains", "gte", "lte", "order", "range", "limit"]) {
       q[m] = (...args: unknown[]) => {
         entry.calls.push([m, args]);
         return q;
@@ -221,7 +221,7 @@ describe("loadHomeMoney", () => {
   });
 
   it("pages through spending until a short page", async () => {
-    const fullPage = Array.from({ length: TRANSACTION_PAGE_SIZE }, () =>
+    const fullPage = Array.from({ length: PAGE_SIZE }, () =>
       expense("Dining", 1),
     );
     const { client, callsOf, count } = mockClient({
@@ -236,7 +236,7 @@ describe("loadHomeMoney", () => {
     expect(count("transactions")).toBe(2);
     expect(callsOf("transactions", 1)).toContainEqual([
       "range",
-      [TRANSACTION_PAGE_SIZE, TRANSACTION_PAGE_SIZE * 2 - 1],
+      [PAGE_SIZE, PAGE_SIZE * 2 - 1],
     ]);
     // 501 of 2000 is 25% — not worth flagging.
     expect(money.attention).toEqual([]);
@@ -270,5 +270,51 @@ describe("loadHomeMoney", () => {
     const money = await loadHomeMoney(client, TODAY);
     expect(money.netWorth.netWorth).toBe(0);
     expect(money.attention).toEqual([]);
+  });
+});
+
+describe("loadHomeHabits", () => {
+  it("loads today's habits, then only their logs", async () => {
+    const habit = { id: "h1" };
+    const log = { habit_id: "h1", completed: true, logged_date: TODAY };
+    const { client, callsOf } = mockClient({
+      habits: { data: [habit] },
+      habit_logs: { data: [log] },
+    });
+    expect(await loadHomeHabits(client, TODAY)).toEqual({ habits: [habit], logs: [log] });
+    expect(callsOf("habits")).toContainEqual(["is", ["deleted_at", null]]);
+    expect(callsOf("habit_logs")).toContainEqual(["in", ["habit_id", ["h1"]]]);
+    expect(callsOf("habit_logs")).toContainEqual(["is", ["deleted_at", null]]);
+  });
+
+  it("asks for no logs when nothing is due", async () => {
+    const { client, count } = mockClient({ habits: { data: [] } });
+    expect(await loadHomeHabits(client, TODAY)).toEqual({ habits: [], logs: [] });
+    expect(count("habit_logs")).toBe(0);
+  });
+});
+
+describe("loadHomeGoals and loadHomeFollowUps", () => {
+  it("leave deleted records out", async () => {
+    const { client, callsOf } = mockClient({
+      goals: { data: [{ id: "g1" }] },
+      contacts: { data: [{ id: "c1" }] },
+    });
+    expect(await loadHomeGoals(client)).toEqual([{ id: "g1" }]);
+    expect(await loadHomeFollowUps(client, TODAY)).toEqual([{ id: "c1" }]);
+    expect(callsOf("goals")).toContainEqual(["is", ["deleted_at", null]]);
+    expect(callsOf("contacts")).toContainEqual(["is", ["deleted_at", null]]);
+  });
+});
+
+// An error answered as an empty list would tell the user they have nothing.
+describe("a failed read throws", () => {
+  it.each([
+    ["habits", { habits: fail }, loadHomeHabits],
+    ["habit logs", { habits: { data: [{ id: "h1" }] }, habit_logs: fail }, loadHomeHabits],
+    ["goals", { goals: fail }, loadHomeGoals],
+    ["contacts", { contacts: fail }, loadHomeFollowUps],
+  ])("%s", async (_name, results, load) => {
+    await expect(load(mockClient(results).client, TODAY)).rejects.toThrow("db down");
   });
 });

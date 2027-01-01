@@ -26,16 +26,18 @@ The AI isn't just a chatbot. It can create a task, log an expense, mark a habit 
 | **Goals** | Goal cards with % progress slider, milestone tracking, and journal entries with mood/energy ratings |
 | **CRM** | Contacts with pipeline stages, deal values, interaction logs (call/email/meeting), and follow-up tracking |
 | **Knowledge** | Plain-text notes, document metadata, and links — all searchable by the AI |
-| **AI Assistant** | Gemini 3.5 Flash-Lite chat with SSE streaming, pgvector memory, file/image uploads, and 91 executable tools |
+| **AI Assistant** | Gemini 3.5 Flash-Lite chat with SSE streaming, pgvector memory, file/image uploads, and 98 executable tools |
+| **Search** | Ctrl/Cmd + K or the search button: find any record, open any page, or start a quick action |
+| **Recycle bin** | Settings → Recycle bin: find, restore, or delete for good anything that was deleted |
 | **Analytics** | Recharts dashboards aggregating cross-module data — finance has Monthly / Daily view toggle |
 
 ---
 
 ## AI Tool System
 
-The assistant runs 91 tools across every module — split into three tiers:
+The assistant runs 98 tools across every module — split into three tiers. A message about one area sends only that area's tools, which keeps answers fast:
 
-**AUTO_TOOLS (65)** — execute immediately without user confirmation:
+**AUTO_TOOLS (70)** — execute immediately without user confirmation:
 
 | Group | Tools |
 | --- | --- |
@@ -45,6 +47,7 @@ The assistant runs 91 tools across every module — split into three tiers:
 | Milestones | `list_milestones` · `create_milestone` · `update_milestone` · `complete_milestone` · `reopen_milestone` |
 | Habits | `create_habit` · `list_habits` · `log_habit` · `update_habit` · `update_habit_log` · `list_habit_logs` |
 | Finance | `log_expense` · `log_income` · `list_transactions` · `list_payment_methods` |
+| Wallets & categories | `create_payment_method` · `update_payment_method` · `list_categories` · `create_category` · `update_category` |
 | Budgets | `list_budgets` · `create_budget` · `update_budget` |
 | Debts | `list_debts` · `create_debt` |
 | Contacts | `list_contacts` · `add_contact` · `update_contact` |
@@ -60,9 +63,9 @@ The assistant runs 91 tools across every module — split into three tiers:
 | WhatsApp | `set_whatsapp_reminders` · `list_whatsapp_reminders` |
 | Recycle bin | `list_deleted` · `restore_record` |
 
-**REVERSIBLE_TOOLS (17)** — soft deletes. Confirmed in the app chat, but exposed over MCP because every one of them can be undone with `restore_record`:
+**REVERSIBLE_TOOLS (19)** — soft deletes. Confirmed in the app chat, but exposed over MCP because every one of them can be undone with `restore_record`:
 
-`delete_task` · `delete_project` · `delete_goal` · `delete_milestone` · `delete_habit` · `delete_habit_log` · `delete_transaction` · `delete_budget` · `delete_debt` · `delete_contact` · `delete_interaction` · `delete_note` · `delete_document` · `delete_link` · `delete_journal_entry` · `delete_review` · `delete_focus_session`
+`delete_task` · `delete_project` · `delete_goal` · `delete_milestone` · `delete_habit` · `delete_habit_log` · `delete_transaction` · `delete_budget` · `delete_debt` · `delete_contact` · `delete_interaction` · `delete_note` · `delete_document` · `delete_link` · `delete_journal_entry` · `delete_review` · `delete_focus_session` · `delete_payment_method` · `delete_category`
 
 **APPROVAL_TOOLS (9)** — stream pauses, a confirmation banner appears, user approves before execution:
 
@@ -158,7 +161,7 @@ Not scheduled through `pg_cron`: set the cadence under
 | Auth | Google OAuth via Supabase; single-user gate via `ALLOWED_USER_EMAIL` |
 | PWA | Service worker (`sw.js`) + Web Push at the exact minute (`web-push`, scheduled by pg_cron) |
 | Charts | Recharts |
-| Testing | Vitest 4 + Testing Library (1825 tests, 97.51% line coverage) + Playwright |
+| Testing | Vitest 4 + Testing Library (2080 tests, 99.19% line coverage) + Playwright |
 | Hosting | Vercel (Fluid Compute) |
 
 ---
@@ -179,7 +182,7 @@ RISE uses a locked light-first orange brand system (full spec in `.claude/skills
 
 ## Database Schema
 
-33 tables — all RLS-enabled, across 28 append-only migration files. The 17 user-data tables with a
+33 tables — all RLS-enabled, across 29 append-only migration files. The 19 user-data tables with a
 `delete_*` tool also carry `deleted_at` for recoverable soft delete:
 
 ```text
@@ -537,9 +540,9 @@ curl -s https://<your-app>/api/mcp \
 
 | Metric | Value |
 | --- | --- |
-| Test count | 1825 passing across 98 test files |
-| Line coverage | 97.45% on `lib/**` |
+| Test count | 2080 passing across 120 test files |
+| Line coverage | 99.19% on `lib/**` |
 | DB tables | 33 (RLS enabled on all) |
-| AI tools | 91 (65 AUTO + 17 REVERSIBLE + 9 APPROVAL) |
-| Migrations | 28 files (001–023 plus 5 timestamped migrations: 3 hardening, 1 `avatars` bucket, 1 push reminders) |
-| Last phase | Phase 46 — Home: a light quote that changes every 15 minutes, three small figure tiles and a net worth dropdown |
+| AI tools | 98 (70 AUTO + 19 REVERSIBLE + 9 APPROVAL) |
+| Migrations | 29 files (001–023 plus 6 timestamped migrations: 3 hardening, 1 `avatars` bucket, 1 push reminders, 1 wallet and category bin with live sync) |
+| Last phase | Phase 47 — Recycle bin, search everywhere, live sync on every page, lighter AI turns and stricter browser protection |

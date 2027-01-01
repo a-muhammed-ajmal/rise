@@ -17,6 +17,7 @@ import {
   Pencil,
   Power,
   SlidersHorizontal,
+  Trash2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -31,6 +32,7 @@ export function WalletCard({
   onEdit,
   onAdjust,
   onToggleActive,
+  onDelete,
   onMoveUp,
   onMoveDown,
 }: {
@@ -40,6 +42,7 @@ export function WalletCard({
   onEdit: () => void;
   onAdjust: () => void;
   onToggleActive: () => void;
+  onDelete: () => void;
   onMoveUp: () => void;
   onMoveDown: () => void;
 }) {
@@ -96,6 +99,9 @@ export function WalletCard({
           <DropdownMenuSeparator />
           <DropdownMenuItem className="min-h-11" onClick={onToggleActive}>
             <Power aria-hidden="true" /> {paymentMethod.is_active ? "Deactivate" : "Activate"}
+          </DropdownMenuItem>
+          <DropdownMenuItem variant="destructive" className="min-h-11" onClick={onDelete}>
+            <Trash2 aria-hidden="true" /> Delete wallet
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

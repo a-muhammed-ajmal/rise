@@ -7,10 +7,8 @@ const mockQueryChain = {
   update: vi.fn().mockReturnThis(),
   delete: vi.fn().mockReturnThis(),
   eq: vi.fn().mockReturnThis(),
-  ilike: vi.fn().mockReturnThis(),
   order: vi.fn().mockReturnThis(),
   single: vi.fn(),
-  maybeSingle: vi.fn(),
 };
 
 const mockSupabase = {
@@ -54,7 +52,6 @@ describe("usePaymentMethods", () => {
       error: null,
     });
     mockQueryChain.single.mockResolvedValue({ data: null, error: null });
-    mockQueryChain.maybeSingle.mockResolvedValue({ data: null, error: null });
     setupQueryResolve([]);
   });
 
@@ -251,6 +248,64 @@ describe("usePaymentMethods", () => {
     });
   });
 
+  describe("deletePaymentMethod", () => {
+    it("moves the wallet to the recycle bin instead of removing it", async () => {
+      const { result } = renderHook(() => usePaymentMethods());
+      await waitFor(() => expect(result.current.loading).toBe(false));
+
+      let saved = false;
+      await act(async () => {
+        saved = await result.current.deletePaymentMethod("pm-1");
+      });
+
+      expect(saved).toBe(true);
+      expect(mockQueryChain.update).toHaveBeenCalledWith({ deleted_at: expect.any(String) });
+      expect(mockQueryChain.delete).not.toHaveBeenCalled();
+    });
+
+    it("says so and answers false when it fails", async () => {
+      const { result } = renderHook(() => usePaymentMethods());
+      await waitFor(() => expect(result.current.loading).toBe(false));
+
+      setupQueryResolve(null, { message: "boom" });
+      let saved = true;
+      await act(async () => {
+        saved = await result.current.deletePaymentMethod("pm-1");
+      });
+      expect(saved).toBe(false);
+      expect(toast.error).toHaveBeenCalledWith("Failed to delete wallet");
+    });
+  });
+
+  // Finance shows its success message only after one of these answers true.
+  it("answers false from every write Supabase refuses", async () => {
+    const { result } = renderHook(() => usePaymentMethods());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    setupQueryResolve(null, { message: "boom" });
+    await act(async () => {
+      const answers = [
+        await result.current.createPaymentMethod({ name: "A", balance: 0, color: null }),
+        await result.current.updatePaymentMethod("pm-1", { name: "B" }),
+        await result.current.setActiveStatus("pm-1", false),
+        await result.current.reorderPaymentMethods(["pm-1"]),
+        await result.current.adjustBalance("pm-1", 1, 2, "x"),
+      ];
+      expect(answers).toEqual([false, false, false, false, false]);
+    });
+  });
+
+  it("leaves deleted wallets out of the list but keeps their names", async () => {
+    setupQueryResolve([
+      { id: "pm-1", name: "Cash", balance: 1, display_order: 0, deleted_at: null },
+      { id: "pm-2", name: "Old", balance: 9, display_order: 1, deleted_at: "2026-06-01T00:00:00Z" },
+    ]);
+    const { result } = renderHook(() => usePaymentMethods());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.paymentMethods.map((method) => method.id)).toEqual(["pm-1"]);
+    expect(result.current.walletNames).toEqual({ "pm-1": "Cash", "pm-2": "Old" });
+  });
+
   describe("reorderPaymentMethods", () => {
     it("updates display_order for each id in sequence", async () => {
       const { result } = renderHook(() => usePaymentMethods());
@@ -315,6 +370,16 @@ describe("usePaymentMethods", () => {
       );
     });
 
+    it("rounds the difference to fils", async () => {
+      const { result } = renderHook(() => usePaymentMethods());
+      await waitFor(() => expect(result.current.loading).toBe(false));
+
+      await act(async () => {
+        await result.current.adjustBalance("pm-1", 0.1, 0.3, "x");
+      });
+      expect(mockQueryChain.insert).toHaveBeenCalledWith(expect.objectContaining({ amount: 0.2 }));
+    });
+
     it("does nothing when the user is not authenticated", async () => {
       mockSupabase.auth.getClaims.mockResolvedValueOnce({ data: null, error: null });
       const { result } = renderHook(() => usePaymentMethods());
@@ -366,10 +431,10 @@ describe("usePaymentMethods", () => {
     });
 
     it("returns the existing id on a case-insensitive match", async () => {
-      mockQueryChain.maybeSingle.mockResolvedValueOnce({
-        data: { id: "pm-existing" },
-        error: null,
-      });
+      setupQueryResolve([
+        { id: "pm-deleted", name: "Cash", display_order: 0, deleted_at: "2026-06-01T00:00:00Z" },
+        { id: "pm-existing", name: "Cash", display_order: 1 },
+      ]);
       const { result } = renderHook(() => usePaymentMethods());
       await waitFor(() => expect(result.current.loading).toBe(false));
 
@@ -382,10 +447,6 @@ describe("usePaymentMethods", () => {
     });
 
     it("creates a new wallet when no match exists", async () => {
-      mockQueryChain.maybeSingle.mockResolvedValueOnce({
-        data: null,
-        error: null,
-      });
       mockQueryChain.single.mockResolvedValueOnce({
         data: { id: "pm-new" },
         error: null,
@@ -409,12 +470,10 @@ describe("usePaymentMethods", () => {
     });
 
     it("retries the lookup on a concurrent-insert race and returns the winner's id", async () => {
-      mockQueryChain.maybeSingle
-        .mockResolvedValueOnce({ data: null, error: null }) // initial lookup: nothing
-        .mockResolvedValueOnce({ data: { id: "pm-won-race" }, error: null }); // retry after race
-      mockQueryChain.single.mockResolvedValueOnce({
-        data: null,
-        error: { code: "23505" },
+      // The other insert lands between our lookup and our own insert.
+      mockQueryChain.single.mockImplementationOnce(() => {
+        setupQueryResolve([{ id: "pm-won-race", name: "Race Wallet", display_order: 0 }]);
+        return Promise.resolve({ data: null, error: { code: "23505" } });
       });
       const { result } = renderHook(() => usePaymentMethods());
       await waitFor(() => expect(result.current.loading).toBe(false));
@@ -427,9 +486,6 @@ describe("usePaymentMethods", () => {
     });
 
     it("returns null when the race retry also finds nothing", async () => {
-      mockQueryChain.maybeSingle
-        .mockResolvedValueOnce({ data: null, error: null })
-        .mockResolvedValueOnce({ data: null, error: null });
       mockQueryChain.single.mockResolvedValueOnce({
         data: null,
         error: { code: "23505" },
@@ -445,10 +501,6 @@ describe("usePaymentMethods", () => {
     });
 
     it("shows a toast and returns null on a non-race insert error", async () => {
-      mockQueryChain.maybeSingle.mockResolvedValueOnce({
-        data: null,
-        error: null,
-      });
       mockQueryChain.single.mockResolvedValueOnce({
         data: null,
         error: { code: "500" },

@@ -2,6 +2,7 @@
 //
 // Every query filters by user_id itself: the MCP path runs these handlers
 // with a service-role client that bypasses RLS.
+import { escapeLike } from "@/lib/data/search";
 import { z } from "zod";
 import { dbErr, badInput, isOwnedBy, notOwned, DEFAULT_PAGE_SIZE, pageOf, pagedResult, rangeFor, softDeleteRecord, type ToolHandlers } from "./shared";
 import { dateStr, uuid, sessionDatetime, ByIdInput, offsetInput } from "./schemas";
@@ -96,20 +97,32 @@ export const wellnessHandlers = {
   log_habit: async ({ input, supabase, userId, today }) => {
     const p = LogHabitInput.safeParse(input);
     if (!p.success) return badInput();
-    const { data: habits } = await supabase
+    const { data: habits, error: habitError } = await supabase
       .from("habits")
       .select("id, name")
       .eq("user_id", userId)
       .is("deleted_at", null)
       .eq("active", true)
-      .ilike("name", `%${p.data.habit_name}%`)
-      .limit(1);
+      .ilike("name", `%${escapeLike(p.data.habit_name.trim())}%`)
+      .order("name")
+      .limit(10);
+    if (habitError) return dbErr("log_habit", habitError);
     if (!habits?.length)
       return {
         success: false,
         message: `No habit found matching "${p.data.habit_name}"`,
       };
-    const habit = habits[0];
+    // "Read" also matches "Read Quran". The exact name wins; with no exact name
+    // and several matches, a guess could tick the wrong habit.
+    const wanted = p.data.habit_name.trim().toLowerCase();
+    const habit =
+      habits.find(({ name }) => name.trim().toLowerCase() === wanted) ??
+      (habits.length === 1 ? habits[0] : null);
+    if (!habit)
+      return {
+        success: false,
+        message: `Several habits match "${p.data.habit_name}": ${habits.map(({ name }) => name).join(", ")}. Ask which one, then use its full name.`,
+      };
     // habit_logs has UNIQUE (habit_id, logged_date) — without onConflict the
     // second log of the day raises a conflict instead of updating.
     //
@@ -133,7 +146,7 @@ export const wellnessHandlers = {
   },
 
   list_habits: async ({ supabase, userId, today }) => {
-    const [{ data: habits }, { data: todayLogs }] = await Promise.all([
+    const [habitRows, logRows] = await Promise.all([
       supabase
         .from("habits")
         .select("id, name, icon, color, frequency, active")
@@ -149,8 +162,11 @@ export const wellnessHandlers = {
         .eq("logged_date", today)
         .eq("completed", true),
     ]);
+    const readError = habitRows.error ?? logRows.error;
+    if (readError) return dbErr("list_habits", readError);
+    const habits = habitRows.data;
     const loggedIds = new Set(
-      (todayLogs ?? []).map((l: { habit_id: string }) => l.habit_id),
+      (logRows.data ?? []).map((l: { habit_id: string }) => l.habit_id),
     );
     const result = (habits ?? []).map(
       (h: {
