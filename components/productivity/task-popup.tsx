@@ -516,17 +516,41 @@ export function TaskPopup({ task, projects, defaultProjectId, onClose, onCreate,
     }
   }
 
-  function handleCopyLink() {
+  async function handleDuplicate(id: string) {
+    try {
+      await duplicateTask(id)
+      refresh?.()
+      toast.success('Task duplicated')
+    } catch (error) {
+      console.error('[task-popup] duplicate failed:', error)
+      toast.error("Couldn't duplicate the task. Please try again.")
+    }
+  }
+
+  async function handleCopyLink() {
     if (!liveTask) return
-    navigator.clipboard.writeText(`${window.location.origin}/productivity?task=${liveTask.id}`)
-    toast.success('Link copied')
+    try {
+      await navigator.clipboard.writeText(`${window.location.origin}/productivity?task=${liveTask.id}`)
+      toast.success('Link copied')
+    } catch {
+      toast.error("Couldn't copy the link. Your browser blocked it.")
+    }
+  }
+
+  async function saveFocus(id: string) {
+    try {
+      await toggleFocus(id)
+      refresh?.()
+    } catch (error) {
+      console.error('[task-popup] focus change failed:', error)
+      toast.error("Couldn't change today's focus. Please try again.")
+    }
   }
 
   // Marking a task as "today's focus": only for today, max 3 per day.
   function handleToggleFocus(t: Task) {
     if (t.is_focus) {
-      toggleFocus(t.id)
-      refresh?.()
+      void saveFocus(t.id)
       return
     }
     if (t.due_date && t.due_date > todayISO()) {
@@ -538,8 +562,7 @@ export function TaskPopup({ task, projects, defaultProjectId, onClose, onCreate,
       toast.error('You can only focus on 3 tasks a day')
       return
     }
-    toggleFocus(t.id)
-    refresh?.()
+    void saveFocus(t.id)
   }
 
   // ── Create submit ─────────────────────────────────────────────────────────
@@ -621,11 +644,7 @@ export function TaskPopup({ task, projects, defaultProjectId, onClose, onCreate,
                     <DropdownMenu>
                       <RowMenuTrigger label="Task options" />
                       <DropdownMenuContent align="end">
-                        <DropdownMenuItem onClick={() => {
-                          duplicateTask(liveTask.id)
-                          refresh?.()
-                          toast.success('Task duplicated')
-                        }}>
+                        <DropdownMenuItem onClick={() => void handleDuplicate(liveTask.id)}>
                           <Copy aria-hidden="true" /> Duplicate Task
                         </DropdownMenuItem>
                         <DropdownMenuItem onClick={handleCopyLink}>

@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useCallback, useId, useRef } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { currentUserId } from '@/lib/supabase/current-user'
 import type { Task } from '@/lib/types/database'
@@ -20,8 +20,11 @@ import {
   type RestoreEntry,
 } from '@/lib/tasks/completion'
 import type { TaskChange } from '@/lib/tasks/bulk-edit'
+import { useLiveRefresh, type LiveTable } from './use-live-refresh'
 
 export type { TaskFilter } from '@/lib/data/tasks'
+
+const LIVE_TABLES: readonly LiveTable[] = ['tasks']
 
 /**
  * `initial` is a server-loaded snapshot. It stands in for the first fetch only
@@ -40,7 +43,6 @@ export function useTasks(
   const [tasks, setTasks] = useState<Task[]>(snapshot?.data.tasks ?? [])
   const [loading, setLoading] = useState(!snapshot)
   const snapshotConsumed = useRef(false)
-  const channelName = `tasks-${useId().replace(/:/g, '')}`
   // The Done tab loads the newest completions a page at a time; a refetch
   // (Realtime, after an edit) reloads every page shown so far.
   const completedLimit = useRef(COMPLETED_PAGE_SIZE)
@@ -81,20 +83,14 @@ export function useTasks(
     currentView.current = { filter, projectId }
     completedLimit.current = COMPLETED_PAGE_SIZE
     if (!useSnapshot) fetchTasks()
+  }, [fetchTasks, snapshot, filter, projectId])
 
-    const supabase = createClient()
-    const channel = supabase
-      .channel(channelName)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'tasks' }, fetchTasks)
-      .subscribe()
+  useLiveRefresh(LIVE_TABLES, fetchTasks)
 
-    return () => { supabase.removeChannel(channel) }
-  }, [fetchTasks, channelName, snapshot, filter, projectId])
-
-  async function createTask(data: Partial<Task>): Promise<string | null> {
+  async function createTask(data: Partial<Task>): Promise<string> {
     const supabase = createClient()
     const userId = await currentUserId()
-    if (!userId) return null
+    if (!userId) throw new Error('Not signed in')
 
     const { data: row, error } = await supabase.from('tasks').insert({
       user_id: userId,
@@ -117,7 +113,7 @@ export function useTasks(
     }).select('id').single()
     if (error) throw new Error(error.message)
     await fetchTasks()
-    return row?.id ?? null
+    return row.id
   }
 
   async function updateTask(id: string, updates: Partial<Task>) {
@@ -229,20 +225,10 @@ export function useTasks(
     if (failed?.error) throw new Error(failed.error.message)
   }
 
-  async function starTask(id: string) {
-    const task = tasks.find((t) => t.id === id)
-    if (!task) return
-    const newVal = !task.is_starred
-    const supabase = createClient()
-    const { error } = await supabase.from('tasks').update({ is_starred: newVal }).eq('id', id)
-    if (error) throw new Error(error.message)
-    setTasks((prev) => prev.map((t) => t.id === id ? { ...t, is_starred: newVal } : t))
-  }
-
   async function duplicateTask(id: string) {
     const supabase = createClient()
     const userId = await currentUserId()
-    if (!userId) return
+    if (!userId) throw new Error('Not signed in')
     const task = tasks.find((t) => t.id === id)
     if (!task) return
     const { error } = await supabase.from('tasks').insert({
@@ -282,7 +268,6 @@ export function useTasks(
     bulkComplete,
     bulkDelete,
     bulkUpdate,
-    starTask,
     hasMore,
     loadingMore,
     loadMore,

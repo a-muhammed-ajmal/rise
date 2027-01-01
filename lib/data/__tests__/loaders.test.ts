@@ -8,16 +8,19 @@ import {
   loadCategories,
   loadFinanceData,
   loadPaymentMethods,
-  TRANSACTION_PAGE_SIZE,
 } from "../finance";
+import { PAGE_SIZE } from "../all-rows";
 import {
-  loadContacts,
-  loadGoalsData,
   deleteConversation,
   loadConversationById,
   loadConversationList,
-  loadKnowledgeData,
   loadLatestConversation,
+  saveConversation,
+} from "../conversations";
+import {
+  loadContacts,
+  loadGoalsData,
+  loadKnowledgeData,
   loadProfile,
   loadWellnessData,
 } from "../modules";
@@ -63,13 +66,14 @@ function mockClient(
         count: result.count ?? null,
       });
     const q: Record<string, unknown> = {};
-    for (const m of ["select", "delete", "eq", "neq", "is", "not", "lte", "gte", "or", "order", "limit", "range"]) {
+    for (const m of ["select", "insert", "update", "delete", "eq", "neq", "is", "not", "lte", "gte", "or", "order", "limit", "range"]) {
       q[m] = (...args: unknown[]) => {
         entry.calls.push([m, args]);
         return q;
       };
     }
     q.maybeSingle = () => settle();
+    q.single = q.maybeSingle;
     q.then = (resolve: (v: unknown) => unknown, reject?: (e: unknown) => unknown) =>
       settle().then(resolve, reject);
     return q;
@@ -153,7 +157,7 @@ describe("loadFinanceData", () => {
   });
 
   it("pages through transactions until a short page", async () => {
-    const fullPage = Array.from({ length: TRANSACTION_PAGE_SIZE }, (_, i) => ({ id: `t${i}` }));
+    const fullPage = Array.from({ length: PAGE_SIZE }, (_, i) => ({ id: `t${i}` }));
     const { client, callsOf } = mockClient({
       transactions: [{ data: fullPage }, { data: [{ id: "last" }] }],
       budgets: { data: [] },
@@ -162,11 +166,11 @@ describe("loadFinanceData", () => {
 
     const data = await loadFinanceData(client);
 
-    expect(data.transactions).toHaveLength(TRANSACTION_PAGE_SIZE + 1);
-    expect(callsOf("transactions", 0)).toContainEqual(["range", [0, TRANSACTION_PAGE_SIZE - 1]]);
+    expect(data.transactions).toHaveLength(PAGE_SIZE + 1);
+    expect(callsOf("transactions", 0)).toContainEqual(["range", [0, PAGE_SIZE - 1]]);
     expect(callsOf("transactions", 1)).toContainEqual([
       "range",
-      [TRANSACTION_PAGE_SIZE, 2 * TRANSACTION_PAGE_SIZE - 1],
+      [PAGE_SIZE, 2 * PAGE_SIZE - 1],
     ]);
   });
 
@@ -390,6 +394,31 @@ describe("loadConversationById", () => {
   it("returns null when missing and throws on error", async () => {
     expect(await loadConversationById(mockClient({}).client, "u1", "c1")).toBeNull();
     await expect(loadConversationById(mockClient({ ai_conversations: fail }).client, "u1", "c1")).rejects.toThrow("db down");
+  });
+});
+
+describe("saveConversation", () => {
+  const chat = { userId: "u1", messages: [] };
+
+  it("saves over the conversation that is open, scoped to the user", async () => {
+    const { client, callsOf } = mockClient({ ai_conversations: { data: [{ id: "c1" }] } });
+    expect(await saveConversation(client, { ...chat, id: "c1" })).toBe("c1");
+    expect(callsOf("ai_conversations")).toContainEqual(["update", [{ messages: [] }]]);
+    expect(callsOf("ai_conversations")).toContainEqual(["eq", ["user_id", "u1"]]);
+  });
+
+  it("starts a new one when there is none, or it was deleted on another device", async () => {
+    const created = { data: { id: "c2" } };
+    expect(await saveConversation(mockClient({ ai_conversations: created }).client, { ...chat, id: null })).toBe("c2");
+    const { client } = mockClient({ ai_conversations: [{ data: [] }, created] });
+    expect(await saveConversation(client, { ...chat, id: "gone" })).toBe("c2");
+  });
+
+  it("throws when it is not saved", async () => {
+    for (const id of ["c1", null]) {
+      const { client } = mockClient({ ai_conversations: fail });
+      await expect(saveConversation(client, { ...chat, id })).rejects.toThrow("db down");
+    }
   });
 });
 

@@ -1,26 +1,19 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import dynamic from "next/dynamic";
 import { createClient } from "@/lib/supabase/client";
-import { currentUserId } from "@/lib/supabase/current-user";
 import type { Note, Link } from "@/lib/types/database";
 import { formatDate } from "@/lib/format";
 import { loadKnowledgeData, type KnowledgeData } from "@/lib/data/modules";
 import { isFreshSnapshot, type ServerSnapshot } from "@/lib/data/snapshot";
+import { useLinkedRecord, useLinkParam } from "@/lib/hooks/use-link-param";
+import { useLiveRefresh, type LiveTable } from "@/lib/hooks/use-live-refresh";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-} from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -45,9 +38,15 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
+// Opened by a tap, so they load after the page is usable.
+const NoteDialog = dynamic(() => import("./note-dialog").then((m) => m.NoteDialog), { ssr: false });
+const LinkDialog = dynamic(() => import("./link-dialog").then((m) => m.LinkDialog), { ssr: false });
+
 function isKnowledgeTab(value: unknown): value is "notes" | "links" {
   return value === "notes" || value === "links";
 }
+
+const LIVE_TABLES: readonly LiveTable[] = ["notes", "links"];
 
 export function KnowledgeView({
   initial,
@@ -70,14 +69,14 @@ export function KnowledgeView({
   const [editLink, setEditLink] = useState<Link | null>(null);
   const [deleteLinkId, setDeleteLinkId] = useState<string | null>(null);
 
-  const fetchData = useCallback(async () => {
+  const fetchData = useCallback(async (quiet = false) => {
     try {
       const data = await loadKnowledgeData(createClient());
       setNotes(data.notes);
       setLinks(data.links);
     } catch (error) {
       console.error("[knowledge] fetch failed:", error);
-      toast.error("Could not load notes and links. Please refresh and try again.");
+      if (!quiet) toast.error("Could not load notes and links. Please refresh and try again.");
     }
     setLoading(false);
   }, []);
@@ -88,22 +87,39 @@ export function KnowledgeView({
     if (!isFreshSnapshot(initial)) fetchData();
   }, [fetchData, initial]);
 
-  // Quick-add intent: open the note or bookmark dialog via ?add=note|link.
-  useEffect(() => {
-    const url = new URL(window.location.href);
-    const add = url.searchParams.get("add");
+  // Keeps the page right when something changes elsewhere. Silent: a phone that
+  // has just woken up often has no connection for the first second.
+  useLiveRefresh(LIVE_TABLES, () => fetchData(true));
+
+  // ?add=note|link (quick add) opens an empty form; ?note= and ?link= (search
+  // results) open that record.
+  useLinkParam("add", (add) => {
     if (add === "note") {
       setEditNote(null);
       setNoteOpen(true);
     } else if (add === "link") {
       setEditLink(null);
       setLinkOpen(true);
-    } else {
-      return;
     }
-    url.searchParams.delete("add");
-    window.history.replaceState(null, "", url.pathname + url.search);
-  }, []);
+  });
+  useLinkedRecord(
+    "note",
+    (db, id) => db.from("notes").select("*").eq("id", id).is("deleted_at", null).maybeSingle(),
+    (note) => {
+      setTab("notes");
+      setEditNote(note);
+      setNoteOpen(true);
+    },
+  );
+  useLinkedRecord(
+    "link",
+    (db, id) => db.from("links").select("*").eq("id", id).is("deleted_at", null).maybeSingle(),
+    (link) => {
+      setTab("links");
+      setEditLink(link);
+      setLinkOpen(true);
+    },
+  );
 
   async function handleDeleteNote() {
     if (!deleteNoteId) return;
@@ -329,13 +345,13 @@ export function KnowledgeView({
 
       <NoteDialog
         open={noteOpen}
-        onOpenChange={(v) => { setNoteOpen(v); if (!v) setEditNote(null); }}
+        onOpenChange={setNoteOpen}
         note={editNote}
         onSaved={() => { fetchData(); toast.success(editNote ? "Note updated" : "Note saved"); }}
       />
       <LinkDialog
         open={linkOpen}
-        onOpenChange={(v) => { setLinkOpen(v); if (!v) setEditLink(null); }}
+        onOpenChange={setLinkOpen}
         link={editLink}
         onSaved={() => { fetchData(); toast.success(editLink ? "Link updated" : "Link saved"); }}
       />
@@ -355,213 +371,5 @@ export function KnowledgeView({
         onConfirm={handleDeleteLink}
       />
     </div>
-  );
-}
-
-// ─── Note Dialog ──────────────────────────────────────────────────────────────
-
-function NoteDialog({
-  open,
-  onOpenChange,
-  note,
-  onSaved,
-}: {
-  open: boolean;
-  onOpenChange: (v: boolean) => void;
-  note: Note | null;
-  onSaved: () => void;
-}) {
-  const [title, setTitle] = useState("");
-  const [content, setContent] = useState("");
-  const [tagsInput, setTagsInput] = useState("");
-  const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    if (note) {
-      setTitle(note.title);
-      setContent(note.content);
-      setTagsInput(note.tags.join(", "));
-    } else {
-      setTitle(""); setContent(""); setTagsInput("");
-    }
-  }, [note, open]);
-
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!title.trim()) return;
-    setSaving(true);
-    const supabase = createClient();
-    const tags = tagsInput.split(",").map((t) => t.trim()).filter(Boolean);
-    let errorMessage: string | null = null;
-    if (note) {
-      const { error } = await supabase
-        .from("notes")
-        .update({ title, content, tags })
-        .eq("id", note.id);
-      errorMessage = error?.message ?? null;
-    } else {
-      const userId = await currentUserId();
-      if (!userId) {
-        setSaving(false);
-        toast.error("Your session expired. Please sign in again.");
-        return;
-      }
-      const { error } = await supabase.from("notes").insert({
-        user_id: userId,
-        title,
-        content,
-        tags,
-        linked_to_type: null,
-        linked_to_id: null,
-      });
-      errorMessage = error?.message ?? null;
-    }
-    if (errorMessage) {
-      console.error("[knowledge] note save failed:", errorMessage);
-      toast.error("Could not save the note. Please try again.");
-      setSaving(false);
-      return;
-    }
-    setSaving(false);
-    onOpenChange(false);
-    onSaved();
-  }
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="md:max-w-lg">
-        <DialogHeader icon={StickyNote} tone="knowledge">
-          <DialogTitle>{note ? "Edit Note" : "New Note"}</DialogTitle>
-        </DialogHeader>
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="space-y-2">
-            <Label>Title</Label>
-            <Input placeholder="Note title" value={title} onChange={(e) => setTitle(e.target.value)} autoFocus required />
-          </div>
-          <div className="space-y-2">
-            <Label>Content</Label>
-            <Textarea placeholder="Write your note…" value={content} onChange={(e) => setContent(e.target.value)} rows={8} />
-          </div>
-          <div className="space-y-2">
-            <Label>Tags (comma-separated)</Label>
-            <Input placeholder="e.g. work, idea, meeting" value={tagsInput} onChange={(e) => setTagsInput(e.target.value)} />
-          </div>
-          <DialogFooter>
-            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
-            <Button type="submit" disabled={saving}>{saving ? "Saving…" : note ? "Update" : "Save Note"}</Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-// ─── Link Dialog (create + edit) ──────────────────────────────────────────────
-
-function LinkDialog({
-  open,
-  onOpenChange,
-  link,
-  onSaved,
-}: {
-  open: boolean;
-  onOpenChange: (v: boolean) => void;
-  link: Link | null;
-  onSaved: () => void;
-}) {
-  const [url, setUrl] = useState("");
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
-  const [tagsInput, setTagsInput] = useState("");
-  const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    if (link) {
-      setUrl(link.url);
-      setTitle(link.title ?? "");
-      setDescription(link.description ?? "");
-      setTagsInput(link.tags.join(", "));
-    } else {
-      setUrl(""); setTitle(""); setDescription(""); setTagsInput("");
-    }
-  }, [link, open]);
-
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!url.trim()) return;
-    setSaving(true);
-    const supabase = createClient();
-    const tags = tagsInput.split(",").map((t) => t.trim()).filter(Boolean);
-    let errorMessage: string | null = null;
-
-    if (link) {
-      const { error } = await supabase
-        .from("links")
-        .update({
-          url,
-          title: title || null,
-          description: description || null,
-          tags,
-        })
-        .eq("id", link.id);
-      errorMessage = error?.message ?? null;
-    } else {
-      const userId = await currentUserId();
-      if (!userId) {
-        setSaving(false);
-        toast.error("Your session expired. Please sign in again.");
-        return;
-      }
-      const { error } = await supabase.from("links").insert({
-        user_id: userId,
-        url,
-        title: title || null,
-        description: description || null,
-        tags,
-      });
-      errorMessage = error?.message ?? null;
-    }
-    if (errorMessage) {
-      console.error("[knowledge] link save failed:", errorMessage);
-      toast.error("Could not save the link. Please try again.");
-      setSaving(false);
-      return;
-    }
-
-    setSaving(false);
-    onOpenChange(false);
-    onSaved();
-  }
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="md:max-w-md">
-        <DialogHeader icon={LinkIcon} tone="knowledge">
-          <DialogTitle>{link ? "Edit Link" : "Save Link"}</DialogTitle>
-        </DialogHeader>
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="space-y-2">
-            <Label>URL</Label>
-            <Input type="url" placeholder="https://…" value={url} onChange={(e) => setUrl(e.target.value)} autoFocus required />
-          </div>
-          <div className="space-y-2">
-            <Label>Title (optional)</Label>
-            <Input placeholder="Descriptive title" value={title} onChange={(e) => setTitle(e.target.value)} />
-          </div>
-          <div className="space-y-2">
-            <Label>Notes (optional)</Label>
-            <Textarea placeholder="Why are you saving this?" value={description} onChange={(e) => setDescription(e.target.value)} rows={2} />
-          </div>
-          <div className="space-y-2">
-            <Label>Tags</Label>
-            <Input placeholder="e.g. research, tool, reference" value={tagsInput} onChange={(e) => setTagsInput(e.target.value)} />
-          </div>
-          <DialogFooter>
-            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
-            <Button type="submit" disabled={saving}>{saving ? "Saving…" : link ? "Update" : "Save Link"}</Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
   );
 }

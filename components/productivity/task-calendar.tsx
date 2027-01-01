@@ -26,10 +26,6 @@ interface TaskCalendarProps {
   onComplete: (id: string) => void
   /** Reopens a completed task (the Done tab's calendar). */
   onReopen?: (id: string) => void
-  onUpdate: (id: string, data: Partial<Task>) => Promise<void>
-  onDelete: (id: string) => void
-  onDuplicate?: (id: string) => void
-  onStar?: (id: string) => void
   onOpenDetail: (task: Task) => void
   /** Project id → name, so cards can show their project. Owned by the page. */
   projectNameById?: Map<string, string>
@@ -43,10 +39,6 @@ export function TaskCalendar({
   tasks,
   onComplete,
   onReopen,
-  onUpdate,
-  onDelete,
-  onDuplicate,
-  onStar,
   onOpenDetail,
   projectNameById,
   bulkMode = false,
@@ -181,10 +173,6 @@ export function TaskCalendar({
                 task={task}
                 onComplete={onComplete}
                 onReopen={onReopen}
-                onUpdate={onUpdate}
-                onDelete={onDelete}
-                onDuplicate={onDuplicate}
-                onStar={onStar}
                 onOpenDetail={onOpenDetail}
                 projectName={task.project_id ? projectNameById?.get(task.project_id) ?? null : null}
                 bulkMode={bulkMode}
@@ -208,10 +196,6 @@ export function TaskCalendar({
               task={task}
               onComplete={onComplete}
               onReopen={onReopen}
-              onUpdate={onUpdate}
-              onDelete={onDelete}
-              onDuplicate={onDuplicate}
-              onStar={onStar}
               onOpenDetail={onOpenDetail}
               projectName={task.project_id ? projectNameById?.get(task.project_id) ?? null : null}
               bulkMode={bulkMode}

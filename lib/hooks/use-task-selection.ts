@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 
+export type TaskSelection = ReturnType<typeof useTaskSelection>;
+
 /** Selection mode for a task list: which tasks are ticked for a bulk action. */
 export function useTaskSelection() {
   const [selecting, setSelecting] = useState(false);

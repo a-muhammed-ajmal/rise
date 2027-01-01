@@ -9,9 +9,10 @@ import { RiseLogo } from "@/components/brand/rise-logo";
 import { goalTargetLabel, lastContactLabel } from "@/lib/home";
 import type { ServerSnapshot } from "@/lib/data/snapshot";
 import type { TaskCounts, TaskSnapshotData } from "@/lib/data/tasks";
-import type { HomeMoney } from "@/lib/data/home";
-import type { Contact, Goal, Habit, HabitLog, Project } from "@/lib/types/database";
+import type { HomeFollowUp, HomeHabits, HomeMoney } from "@/lib/data/home";
+import type { Goal, Project } from "@/lib/types/database";
 import { PageShell, PageHeader } from "@/components/layout/page-shell";
+import { PageSync } from "@/components/layout/page-sync";
 import { StatCard } from "@/components/dashboard/stat-card";
 import { AllTasksStatCard, TasksStatCard } from "@/components/dashboard/task-stat-cards";
 import { MoneyDropdown } from "@/components/dashboard/money-dropdown";
@@ -33,16 +34,23 @@ const STAGE_COLORS: Record<string, string> = {
   lost: "stage-lost",
 };
 
+// Tasks and projects keep themselves current (TodayDataProvider).
+const LIVE_TABLES = [
+  "habits",
+  "habit_logs",
+  "goals",
+  "contacts",
+  "payment_methods",
+  "transactions",
+  "debts",
+  "budgets",
+] as const;
+
 const AI_PROMPTS = [
   "What should I focus on today?",
   "How am I doing on my goals?",
   "Log AED 50 expense for coffee",
 ];
-
-export type HomeFollowUp = Pick<
-  Contact,
-  "id" | "name" | "email" | "phone" | "company" | "stage" | "last_contacted_at"
->;
 
 export type HomeData = {
   /** Today's Dubai date, "yyyy-MM-dd". */
@@ -52,12 +60,10 @@ export type HomeData = {
   quoteSlot: number;
   /** "Tuesday, 24 November 2026" */
   dayName: string;
-  /** Active habits scheduled for today. */
-  habits: Habit[];
-  /** Their logs over the streak window, today included. */
-  habitLogs: Pick<HabitLog, "habit_id" | "completed" | "logged_date">[];
-  goals: Goal[];
-  followUps: HomeFollowUp[];
+  // Null when it could not be loaded: PageSync names it and its card is left out.
+  habits: ServerSnapshot<HomeHabits> | null;
+  goals: ServerSnapshot<Goal[]> | null;
+  followUps: ServerSnapshot<HomeFollowUp[]> | null;
   tasks: ServerSnapshot<TaskSnapshotData> | null;
   projects: ServerSnapshot<Project[]> | null;
   taskCounts: ServerSnapshot<TaskCounts> | null;
@@ -76,7 +82,6 @@ export function HomeView({
   greeting,
   dayName,
   habits,
-  habitLogs,
   goals,
   followUps,
   tasks,
@@ -84,9 +89,10 @@ export function HomeView({
   taskCounts,
   money,
 }: HomeData) {
-  const completedHabits = habits.filter((h) =>
-    habitLogs.some((l) => l.habit_id === h.id && l.logged_date === today && l.completed === true),
+  const doneToday = habits?.data.logs.filter(
+    (log) => log.logged_date === today && log.completed === true,
   ).length;
+  const cards = { Habits: habits, Goals: goals, "Touch Base": followUps, Money: money };
 
   return (
     <PageShell>
@@ -95,6 +101,11 @@ export function HomeView({
         <MotivationalQuote slot={quoteSlot} />
       </div>
 
+      <PageSync
+        tables={LIVE_TABLES}
+        loadedAt={Object.values(cards).find((card) => card)?.loadedAt ?? 0}
+        failed={Object.entries(cards).flatMap(([name, card]) => (card ? [] : [name]))}
+      />
       <ReminderPrompt />
 
       <TodayDataProvider initial={{ tasks, projects, counts: taskCounts }}>
@@ -107,7 +118,7 @@ export function HomeView({
               label="Habits"
               icon={Heart}
               accent="wellness"
-              value={`${completedHabits}/${habits.length}`}
+              value={habits ? `${doneToday}/${habits.data.habits.length}` : "—"}
             />
             <AllTasksStatCard />
           </div>
@@ -122,7 +133,7 @@ export function HomeView({
             <TasksDashboardSection />
           </div>
           <div className="min-w-0 space-y-6">
-            <HabitDashboardSection habits={habits} logs={habitLogs} />
+            {habits && <HabitDashboardSection {...habits.data} />}
             {money && <MoneyAttentionCard items={money.data.attention} />}
           </div>
         </div>
@@ -130,7 +141,7 @@ export function HomeView({
 
       {/* People to contact, then goals. Either fills the row on its own. */}
       <div className="grid items-start gap-6 md:grid-cols-[repeat(auto-fit,minmax(min(100%,20rem),1fr))]">
-        {followUps.length > 0 && (
+        {followUps && followUps.data.length > 0 && (
           <Card className="home-card tone-crm slide-up stagger-4" aria-label="Touch base">
             <CardHeader className="flex flex-row items-center justify-between gap-3">
               <CardTitle className="text-base flex items-center gap-2.5">
@@ -145,7 +156,7 @@ export function HomeView({
               </Link>
             </CardHeader>
             <CardContent className="space-y-2">
-              {followUps.map((contact) => (
+              {followUps.data.map((contact) => (
                 <div
                   key={contact.id}
                   className="rounded-lg border border-border bg-card p-3 flex items-center gap-3"
@@ -205,7 +216,7 @@ export function HomeView({
           </Card>
         )}
 
-        <Card className="home-card tone-goals slide-up stagger-4" aria-label="Goals">
+        {goals && <Card className="home-card tone-goals slide-up stagger-4" aria-label="Goals">
           <CardHeader className="flex flex-row items-center justify-between gap-3">
             <CardTitle className="text-base flex items-center gap-2.5">
               <IconTile icon={Target} tone="goals" />
@@ -219,8 +230,8 @@ export function HomeView({
             </Link>
           </CardHeader>
           <CardContent className="space-y-2">
-            {goals.length > 0 ? (
-              goals.map((goal) => {
+            {goals.data.length > 0 ? (
+              goals.data.map((goal) => {
                 const target = goalTargetLabel(goal.target_date, today);
                 return (
                   <div
@@ -263,7 +274,7 @@ export function HomeView({
               </p>
             )}
           </CardContent>
-        </Card>
+        </Card>}
       </div>
 
       {/* AI Assistant — a slim strip at the end; the bottom bar's AI button

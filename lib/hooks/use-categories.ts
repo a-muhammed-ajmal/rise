@@ -7,8 +7,12 @@ import type { Category } from "@/lib/types/database";
 import { loadCategories } from "@/lib/data/finance";
 import { isFreshSnapshot, type ServerSnapshot } from "@/lib/data/snapshot";
 import { sortCategories } from "@/lib/finance/categories";
+import { toast } from "sonner";
 
-/** `initial` is a server-loaded snapshot, used only while fresh. */
+/**
+ * Finance categories. Each write shows its own error and answers whether it was
+ * saved. `initial` is a server-loaded snapshot, used only while fresh.
+ */
 export function useCategories(initial?: ServerSnapshot<Category[]> | null) {
   // Captured once: the snapshot only describes the first render.
   const [snapshot] = useState(initial);
@@ -38,32 +42,50 @@ export function useCategories(initial?: ServerSnapshot<Category[]> | null) {
   ): Promise<Category | null> {
     const supabase = createClient();
     const userId = await currentUserId();
-    if (!userId) return null;
+    if (!userId) {
+      toast.error("Please sign in again");
+      return null;
+    }
     const { data, error } = await supabase
       .from("categories")
       .insert({ user_id: userId, name: name.trim(), type })
       .select()
       .single();
-    if (error || !data) return null;
+    if (error || !data) {
+      toast.error(writeError(error, "Failed to add category"));
+      return null;
+    }
     await fetchCategories();
     return data;
   }
 
-  async function updateCategory(id: string, name: string): Promise<void> {
+  async function updateCategory(id: string, name: string): Promise<boolean> {
     const supabase = createClient();
     const { error } = await supabase
       .from("categories")
       .update({ name: name.trim() })
       .eq("id", id);
-    if (error) throw new Error(error.message);
+    if (error) {
+      toast.error(writeError(error, "Failed to rename category"));
+      return false;
+    }
     await fetchCategories();
+    return true;
   }
 
-  async function deleteCategory(id: string): Promise<void> {
+  /** Moves a category to the recycle bin. Past transactions keep its name. */
+  async function deleteCategory(id: string): Promise<boolean> {
     const supabase = createClient();
-    const { error } = await supabase.from("categories").delete().eq("id", id);
-    if (error) throw new Error(error.message);
+    const { error } = await supabase
+      .from("categories")
+      .update({ deleted_at: new Date().toISOString() })
+      .eq("id", id);
+    if (error) {
+      toast.error("Failed to delete category");
+      return false;
+    }
     await fetchCategories();
+    return true;
   }
 
   return {
@@ -74,4 +96,8 @@ export function useCategories(initial?: ServerSnapshot<Category[]> | null) {
     updateCategory,
     deleteCategory,
   };
+}
+
+function writeError(error: { code?: string } | null, fallback: string): string {
+  return error?.code === "23505" ? "A category with that name already exists" : fallback;
 }

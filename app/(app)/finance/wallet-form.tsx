@@ -34,7 +34,8 @@ export function WalletForm({
   open: boolean;
   onOpenChange: (v: boolean) => void;
   initial: PaymentMethod | null;
-  onSave: (data: { name: string; balance: number; color: string | null }) => Promise<void>;
+  /** Answers whether it was saved. If not, the form stays open with what was typed. */
+  onSave: (data: { name: string; balance: number; color: string | null }) => Promise<boolean>;
 }) {
   const [name, setName] = useState("");
   const [balance, setBalance] = useState("0");
@@ -60,12 +61,12 @@ export function WalletForm({
     if (!name.trim()) return;
     setSaving(true);
     try {
-      await onSave({
+      const saved = await onSave({
         name: name.trim(),
         balance: parseFloat(balance) || 0,
         color: color,
       });
-      onOpenChange(false);
+      if (saved) onOpenChange(false);
     } finally {
       setSaving(false);
     }

@@ -9,6 +9,7 @@ export type Row = Record<string, unknown>;
 type Result = {
   data: unknown;
   error: { code?: string; message: string } | null;
+  count?: number;
 };
 type Filter = (row: Row) => boolean;
 
@@ -19,10 +20,24 @@ const atLeast = (value: unknown, bound: string): boolean =>
     ? Date.parse(comparable(value)) >= Date.parse(bound)
     : comparable(value) >= bound;
 
+/** LIKE, any case: % and _ are wildcards unless a backslash stands before them. */
+function ilike(column: string, pattern: string): Filter {
+  const source = pattern.replace(/\\(.)|[%_]|[.*+?^${}()|[\]]/g, (match, escaped?: string) => {
+    if (escaped) return escaped.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    if (match === "%") return ".*";
+    return match === "_" ? "." : `\\${match}`;
+  });
+  const expression = new RegExp(`^${source}$`, "is");
+  return (row) => row[column] != null && expression.test(comparable(row[column]));
+}
+
 function parseOr(expression: string): Filter {
   // Only the shapes the app writes: a.op.value and and(a.op.value,…).
-  const parts = expression.match(/and\([^)]*\)|[^,]+/g) ?? [];
+  const parts =
+    expression.match(/and\([^)]*\)|\w+\.ilike\."(?:\\.|[^"\\])*"|[^,]+/g) ?? [];
   const single = (text: string): Filter => {
+    const contains = /^(\w+)\.ilike\."(.*)"$/.exec(text);
+    if (contains) return ilike(contains[1], contains[2].replace(/\\(.)/g, "$1"));
     const [column, op, ...rest] = text.split(".");
     const value = rest.join(".");
     if (op === "eq") return (row) => comparable(row[column]) === value;
@@ -79,7 +94,7 @@ export class FakeAdmin {
     let action: "select" | "insert" | "upsert" | "update" | "delete" = "select";
     let values: Row = {};
     let newRows: Row[] = [];
-    let max = Infinity;
+    let [skip, max] = [0, Infinity];
     const orders: { column: string; ascending: boolean }[] = [];
     const inOrder = (a: Row, b: Row): number => {
       for (const { column, ascending } of orders) {
@@ -126,7 +141,8 @@ export class FakeAdmin {
       if (action === "delete") {
         this.tables[table] = rows.filter((row) => !matches.includes(row));
       }
-      return { data: matches.sort(inOrder).slice(0, max), error: null };
+      const page = matches.sort(inOrder).slice(skip, skip + max);
+      return { data: page, error: null, count: matches.length };
     };
     const first = (): Result => {
       const { data, error } = run();
@@ -166,6 +182,10 @@ export class FakeAdmin {
       },
       limit: (count: number) => {
         max = count;
+        return query;
+      },
+      range: (from: number, to: number) => {
+        [skip, max] = [from, to - from + 1];
         return query;
       },
       eq: (column: string, value: unknown) => add((r) => r[column] === value),

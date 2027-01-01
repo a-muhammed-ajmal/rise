@@ -12,7 +12,7 @@ RISE is a single-user personal AI operating system that consolidates task manage
 
 - **Zero Regressions:** Ensure all 8 core functional modules render and operate error-free across updates.
 - **Architectural Parity:** Extend or remediate capabilities matching localized component and hook implementation styles.
-- **Testing Standard:** Maintain ≥ 85% Vitest line coverage strictly inside `lib/**` paths (excluding `lib/types/`). Current: 1825 tests, 97.51% lines — target met. The largest remaining gaps are `use-tasks.ts` (74.77%) and `use-is-desktop.ts` (0%).
+- **Testing Standard:** Maintain ≥ 85% Vitest line coverage strictly inside `lib/**` paths (excluding `lib/types/`). Current: 2080 tests, 99.19% lines — target met.
 - **Authorization Verification:** Enforce explicit confirmation dialog gates for destructive AI assistant operations—never bypass `APPROVAL_TOOLS`.
 
 ## Tech Stack & Core Constraints
@@ -22,10 +22,10 @@ RISE is a single-user personal AI operating system that consolidates task manage
   the chat assistant and audio transcription. **Do not swap either of them to
   another provider.** Cost is the binding constraint: this is a
   free-tier project and the Anthropic API bills per token with no free
-  allowance. Three further things are load-bearing in chat specifically: the 91
+  allowance. Three further things are load-bearing in chat specifically: the 98
   tool schemas are `@google/genai` `FunctionDeclaration`s, `lib/ai/mcp-schema.ts`
   converts that exact shape into JSON Schema for the MCP `tools/list`, and chat
-  resends every tool definition on every request.
+  resends its tool definitions on every request (`tool-routing.ts` keeps them few).
   `@anthropic-ai/sdk` was removed from `package.json`. A digest-on-Claude
   version was built and reverted in 7d4687d — the
   API account has no credit balance, so it failed closed. Do not reintroduce it
@@ -88,7 +88,7 @@ The canonical visual specification is `.claude/skills/frontend-design/DESIGN_SYS
 The tool system has **three** tiers defined in `lib/ai/tools.ts`:
 
 - **AUTO_TOOLS:** All non-destructive CRUD, plus the read-only/undo half of the recycle bin (`list_deleted`, `restore_record`). Executed directly in the SSE route.
-- **REVERSIBLE_TOOLS:** The 17 `delete_*` tools. These are soft deletes — they stamp `deleted_at` and can be undone with `restore_record`.
+- **REVERSIBLE_TOOLS:** The 19 `delete_*` tools. These are soft deletes — they stamp `deleted_at` and can be undone with `restore_record`.
 - **APPROVAL_TOOLS:** Irreversible or bulk operations only (`purge_record`, `bulk_delete_records`, `forget_user_fact`, `bulk_complete_tasks`, `bulk_update_task_priority`, `update_transaction`, `update_debt`, `create_transfer`, `create_adjustment`).
 
 Both REVERSIBLE and APPROVAL are gated by HMAC-signed approval token in
@@ -140,6 +140,10 @@ database-enforced single use across all serving instances. Ownership of the refe
 the confirmation prompt is shown, via the `APPROVAL_RESOURCES` lookup table in
 `app/api/ai/chat/route.ts` — add an entry there when adding an APPROVAL tool.
 
+**Tool routing:** `lib/ai/tool-routing.ts` sends a chat turn only the tools of the areas it is
+about, plus a small core; no match sends all. A new tool must be listed there under its area
+(`tool-routing.test.ts` fails otherwise). Routing never decides what is allowed.
+
 **When adding a new APPROVAL tool:** The `FunctionDeclaration` must include a human-readable `*_title`, `*_name`, or `*_summary` field alongside the UUID — this text is what `ConfirmDialog` displays to the user.
 
 **Tool schema format:** Uses `@google/genai` `FunctionDeclaration` with `Type.STRING` / `Type.OBJECT` / `Type.NUMBER` enum values. Not OpenAI function call format, not Anthropic tool format.
@@ -152,7 +156,7 @@ itself, and every foreign key taken from tool input must pass `isOwnedBy()` befo
 written (`goal_id`, `contact_id`, `task_id`, `project_id`, `payment_method_id`). RLS is a
 backstop here, not the boundary.
 
-**Soft delete (migration 022):** 17 tables carry `deleted_at timestamptz`. The registry
+**Soft delete (migrations 022 and 20270101090000):** 19 tables carry `deleted_at timestamptz`. The registry
 in `lib/ai/deletable.ts` is the single source of truth for which entities are deletable,
 their table, and the column echoed back in responses.
 
@@ -161,6 +165,9 @@ their table, and the column echoed back in responses.
   not cover the service-role paths anyway. `execute-tool.test.ts` asserts the filter on
   `list_*`, `get_daily_briefing`, `get_analytics` and `search_data`; a missing one makes
   deleted records reappear.
+- **Wallets and categories are the exception:** their reads use `liveRows()` in code, so the app
+  works before migration 20270101090000 is run, and old transactions keep the name of a deleted
+  wallet (`walletNames` from `use-payment-methods.ts`).
 - **A soft delete is an `UPDATE`, so `ON DELETE SET NULL` never fires.** `detachChildren()`
   unlinks `tasks.project_id`, `projects.goal_id` and `focus_sessions.task_id` in
   application code. Children with a NOT NULL FK (`milestones`, `habit_logs`,
@@ -257,7 +264,7 @@ mistaken for a complete one. Helpers: `pageOf` / `pagedResult` / `rangeFor`.
 
 **Non-obvious behaviors in the tool handlers (`lib/ai/tool-handlers/`):**
 
-- `log_habit`: Uses fuzzy `ilike` name match, not ID lookup. First result wins — can silently log the wrong habit if names are similar. Upserts on `(habit_id, logged_date)`; accepts an optional `logged_date` (backdating), `note`, and `completed: false` for logging an explicit miss.
+- `log_habit`: Uses fuzzy `ilike` name match, not ID lookup. The exact name wins; with several matches and no exact one it asks which habit was meant. Upserts on `(habit_id, logged_date)`; accepts an optional `logged_date` (backdating), `note`, and `completed: false` for logging an explicit miss.
 - `get_daily_briefing`: Also the source of the daily digest, which is written **only when the user asks**. The nightly Vercel cron, its route and `CRON_SECRET` in the Next app were removed at the user's request; do not bring a scheduled digest back. Any failed read fails the whole call, so "nothing finished today" is never a hidden error.
 - `create_journal_entry`: Upserts on `(user_id, date)` — one entry per day. Calling it twice on the same date updates, never duplicates.
 - `remember_user_fact`: Writes to both `user_profile.facts` (JSONB column, drives profile context) AND `ai_memory` vector store via `storeMemory()` (drives semantic `recall_memories()`).
@@ -327,7 +334,9 @@ app/
   (app)/                    Authenticated core workspace shell (layout.tsx handles auth protection)
                             Each module: page.tsx is an async server component that loads the first
                             screen of data (lib/data/) and renders <module>-view.tsx, the client view.
-                            A snapshot older than 15s (a Router Cache revisit) refetches on mount
+                            A snapshot older than 15s (a Router Cache revisit) refetches on mount.
+                            A view's dialogs are their own files, loaded on demand: XDialog holds the frame,
+                            the form inside mounts with it and takes its first values from props (no reset effects)
     page.tsx                Home loader (async RSC, 7 parallel reads: habits→logs, goals, follow-ups,
                             tasks + projects snapshots, task counts, loadHomeMoney) → home-view.tsx renders it:
                             greeting, 15-minute quote, Tasks / Habits / All tasks tiles, net worth dropdown, Focus + Tasks |
@@ -343,7 +352,8 @@ app/
     knowledge/              Notes (plain-text Textarea), document metadata and links
     assistant/              Gemini AI chat view utilizing SSE streaming interfaces
     analytics/              Cross-modular reporting graphics powered by Recharts
-    settings/               User localization preferences and application controls
+    settings/               User localization preferences and application controls;
+                            recycle-bin/ finds, restores, deletes for good and empties
     projects/               Projects workspace with 8 fixed category tabs, project grid, and task drill-down
   api/ai/chat/              SSE chat route — approval gate (HMAC token), tool dispatch, Gemini streaming
   api/[transport]/          Remote MCP endpoint (/api/mcp) — static-token OR OAuth 2.1 auth; read-only by default
@@ -356,12 +366,15 @@ app/
 
 components/
   assistant/                Chat pieces: markdown-message.tsx (react-markdown + remark-gfm, raw HTML dropped),
-                            audio-recorder.tsx, attachment-chip.tsx
+                            audio-recorder.tsx, attachment-chip.tsx, message-list, chat-composer,
+                            chat-history-sheet, approval-banner; the chat's state lives in lib/assistant/
   brand/                    RiseLogo — the only place the three-leaf mark is rendered; inline SVG,
                             `plate` variant for dark surfaces. Never hardcode the mark elsewhere.
   ui/                       Core design architecture primitive assets (@base-ui/react), plus icon-tile, launch-tile,
                             row-menu-trigger, empty-state, fab, color-swatches, text-links and toaster
-  layout/                   Universal frame shells: Sidebar (Desktop), BottomNav (Mobile, max 5 items), Topbar
+  layout/                   Universal frame shells: Sidebar (Desktop), BottomNav (Mobile, max 5 items), Topbar;
+                            page-sync.tsx keeps Home and Analytics current and names what failed to load
+  search/                   Ctrl/Cmd + K: search-launcher.tsx (button and shortcut) loads command-palette.tsx when opened
   analytics/                Isolated Recharts rendering structures per module
   finance/                  One page: net worth hero (wallet list, total available, owed each way),
                             then Activity | Wallet | Budget | Debt tabs (one colour each); no Home | Money switch;
@@ -379,7 +392,7 @@ lib/
   ai/
     tools.ts                AUTO_TOOLS + REVERSIBLE_TOOLS + APPROVAL_TOOLS + ALL_TOOLS
                             + APPROVAL_TOOL_NAMES (chat gate) + MCP_TOOL_SOURCE (MCP surface)
-    deletable.ts            DELETABLE registry (17 soft-deletable entities) + DELETE_TOOL_TARGETS
+    deletable.ts            DELETABLE registry (19 soft-deletable entities) + DELETE_TOOL_TARGETS
     execute-tool.ts         executeTool(name, input, ctx?) — resolves the caller, dispatches via TOOL_HANDLERS
     tool-handlers/          One module per domain (tasks, projects, goals, wellness, finance, crm,
                             knowledge, reflection, insights, personal-memory, recycle-bin, whatsapp):
@@ -387,6 +400,8 @@ lib/
                             registry; shared.ts holds ToolResult/ToolEnv, ownership checks,
                             pagination and softDeleteRecord / restoreRecord / detachChildren;
                             schemas.ts holds the zod primitives used by more than one module
+    tool-routing.ts         routeAreas() / toolsForAreas() — which tools a chat turn gets; load_more_tools adds an area
+    approval-target.ts      The stored name of the record an approval is about, so the card never trusts the model's text
     chat-history.ts         summarizeToolResult() / buildToolHistoryContext() — tool results replayed into history
     memory.ts               Voyage AI (1024-dim pgvector) tracking logic with keyword fallback
     models.ts               GEMINI_MODEL — the one Gemini model id (chat, transcription); env override; geminiModelLabel() names it in Settings
@@ -395,23 +410,36 @@ lib/
     upload-helpers.ts       File upload parsing and text/audio extraction for chat attachments;
                             .xlsx via read-excel-file (exceljs was dropped: its archiver/unzipper/glob tree failed npm audit)
     conversation-title.ts   conversationTitle() — history-list title from a saved chat's first user message
+  assistant/                The chat without its screen: chat-store.ts (one store per tab; send, stop, approve, switch, save),
+                            stream.ts (SSE reader), messages.ts (stored shapes), approval-details.ts
+  records/                  label.ts / icon.ts — name and icon of any record, for the recycle bin and search
+  csp.ts                    contentSecurityPolicy() — proxy.ts adds a nonce per request. Pages must render per request
+                            to carry it (a static page's scripts would be blocked); never add 'unsafe-inline' back
+  search-links.ts           hitHref() — where a search result opens (?task=, ?goal=, …); use-link-param.ts reads it
   data/
+    all-rows.ts             allRows() — pages through a list; the API returns 1,000 rows at most, without saying so
+    live-rows.ts            liveRows() — drops deleted wallets and categories in code
+    recycle-bin.ts · search.ts · conversations.ts
+                            Recycle bin, global search, saved chats
     snapshot.ts             ServerSnapshot { data, loadedAt } + takeSnapshot() / isFreshSnapshot() (15s)
     budgets.ts              saveBudgetChanges() — writes Budget settings; new budgets are monthly, removals are soft deletes
     finance.ts · tasks.ts · modules.ts
                             Initial-data loaders, one per module page. Shared by the server page and
                             the client view's refetch, so both run the same queries; they throw on error
-    home.ts                 loadHomeMoney() — Home's Net worth dropdown and Needs attention card: active wallets,
+    home.ts                 loadHomeHabits() / loadHomeGoals() / loadHomeFollowUps(), and loadHomeMoney() — Home's Net worth dropdown and Needs attention card: active wallets,
                             open debts, standing budgets and only the expenses inside their periods (paged)
   hooks/
-    use-tasks.ts            Task CRUD with Supabase Realtime subscription; DB sort: starred → due_date → due_time NULLS LAST → created_at.
+    use-live-refresh.ts     useLiveRefresh(tables, refresh) — the only Realtime subscription; every view uses it
+    use-link-param.ts       useLinkParam() / useLinkedRecord() — opens the record named in the address, once
+    use-chat-attachments.ts Files for the next chat message: photos are shrunk, 4 MB at most (Vercel's request limit)
+    use-tasks.ts            Task CRUD, kept current by use-live-refresh; DB sort: starred → due_date → due_time NULLS LAST → created_at.
                             Optional server snapshot — used for the first run of its own view only.
                             Done tab pages 50 at a time (loadMore / hasMore); restoreTasks() backs Undo;
                             bulkUpdate() saves the changes built by lib/tasks/bulk-edit.ts
     use-task-counts.ts      Figures for Home's Tasks (done / total) and All tasks tiles; recounted whenever the live list changes,
                             all three together, so the tile never shows a half-updated number
     use-task-selection.ts   Selection mode for a task list (Tasks page and inside a project): ticked ids, select all, exit
-    use-projects.ts         Project CRUD with Supabase Realtime subscription; optional server snapshot
+    use-projects.ts         Project CRUD, kept current by use-live-refresh; optional server snapshot
     use-push-subscription.ts Reminder state of this device: permission, on/off, chosen types, test
     use-payment-methods.ts  Wallet balance state and CRUD operations; optional server snapshot
     use-is-desktop.ts       Returns true when viewport ≥ 768px (md breakpoint); SSR-safe
@@ -481,7 +509,7 @@ lib/
   task-attachments.ts       Private-bucket attachment helpers: attachmentPath() recovers legacy object keys
   utils.ts                  cn() utility (twMerge + clsx) and general class utilities
 
-supabase/migrations/        28 append-only migrations (001–023 plus timestamped migrations; the latest schedules exact-time push reminders)
+supabase/migrations/        29 append-only migrations (001–023 plus timestamped ones; the latest gives wallets and categories a recycle bin and turns on live sync)
 supabase/config.toml        Only `[db.migrations] enabled = false`: the GitHub integration must never run migrations,
                             because they are applied by hand in the SQL editor (history never matches the files)
 supabase/functions/

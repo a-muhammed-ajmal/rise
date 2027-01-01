@@ -1,4 +1,7 @@
+import type { SupabaseClient } from "@supabase/supabase-js"
 import { createClient } from "@/lib/supabase/server"
+import { allRows } from "@/lib/data/all-rows"
+import { takeSnapshot } from "@/lib/data/snapshot"
 import { format, subDays, subMonths, startOfMonth, endOfMonth, parseISO } from "date-fns"
 import { BarChart2, DollarSign, Heart, Target, CheckSquare, Users, BookOpen } from "lucide-react"
 import Link from "next/link"
@@ -9,10 +12,11 @@ import { TasksCharts } from "@/components/analytics/tasks-charts"
 import type { TaskPriority, TaskStatus } from "@/components/analytics/tasks-charts"
 import { CrmCharts } from "@/components/analytics/crm-charts"
 import { KnowledgeCharts } from "@/components/analytics/knowledge-charts"
-import type { Transaction, Budget, Habit, HabitLog, JournalEntry, FocusSession, Goal, Task, Contact, Interaction, Note } from "@/lib/types/database"
+import type { Database, Transaction, Budget, Habit, HabitLog, JournalEntry, FocusSession, Goal, Task, Contact, Interaction, Note } from "@/lib/types/database"
 import { spentInRange, standingBudgets } from "@/lib/finance/budgets"
 import { dubaiDayStart, toDubaiISODate, todayISO } from "@/lib/format"
 import { IconTile } from "@/components/ui/icon-tile"
+import { PageSync } from "@/components/layout/page-sync"
 
 type AnalyticsTransaction = Pick<Transaction, "type" | "amount" | "category" | "date">
 type AnalyticsBudget = Pick<Budget, "category" | "amount" | "period_start" | "created_at">
@@ -233,6 +237,18 @@ function buildTopTags(notes: Pick<AnalyticsNote, "tags">[]) {
 
 // ─────────────────────────────────────────────────────────────────────────────
 
+async function countLive(supabase: SupabaseClient<Database>, table: "links" | "documents") {
+  const { count, error } = await supabase
+    .from(table).select("id", { count: "exact", head: true }).is("deleted_at", null)
+  if (error) throw new Error(error.message)
+  return count ?? 0
+}
+
+const LIVE_TABLES = [
+  "transactions", "budgets", "habits", "habit_logs", "journal_entries", "focus_sessions",
+  "goals", "tasks", "contacts", "interactions", "notes", "links", "documents",
+] as const
+
 export default async function AnalyticsPage() {
   const supabase = await createClient()
   // The server's clock runs on UTC, where a Dubai day only starts at 4:00 AM.
@@ -244,78 +260,71 @@ export default async function AnalyticsPage() {
   const monthStart = format(startOfMonth(today), "yyyy-MM-dd")
   const monthEnd = format(endOfMonth(today), "yyyy-MM-dd")
 
+  const snapshot = await takeSnapshot("analytics", () => Promise.all([
+    allRows((from, to) => supabase.from("transactions").select("type,amount,category,date")
+      .is("deleted_at", null).gte("date", sixMonthsAgo).order("date").order("id").range(from, to)),
+    allRows((from, to) => supabase.from("budgets").select("category,amount,period_start,created_at")
+      .is("deleted_at", null).eq("period", "monthly").order("id").range(from, to)),
+    allRows((from, to) => supabase.from("habits").select("id,name,icon,target_days")
+      .is("deleted_at", null).eq("active", true).order("id").range(from, to)),
+    allRows((from, to) => supabase.from("habit_logs").select("habit_id,logged_date,completed")
+      .is("deleted_at", null).gte("logged_date", thirtyDaysAgo).order("id").range(from, to)),
+    allRows((from, to) => supabase.from("journal_entries").select("date,mood")
+      .is("deleted_at", null).gte("date", thirtyDaysAgo).not("mood", "is", null).order("date").order("id").range(from, to)),
+    allRows((from, to) => supabase.from("focus_sessions").select("duration_minutes,started_at")
+      .is("deleted_at", null).gte("started_at", dubaiDayStart(fourteenDaysAgo)).order("id").range(from, to)),
+    allRows((from, to) => supabase.from("goals").select("title,status,category,progress")
+      .is("deleted_at", null).order("id").range(from, to)),
+    allRows((from, to) => supabase.from("tasks").select("status,priority,completed_at")
+      .is("deleted_at", null).order("id").range(from, to)),
+    allRows((from, to) => supabase.from("contacts").select("type,stage,deal_value")
+      .is("deleted_at", null).order("id").range(from, to)),
+    allRows((from, to) => supabase.from("interactions").select("date")
+      .is("deleted_at", null).gte("date", sixMonthsAgo).order("id").range(from, to)),
+    allRows((from, to) => supabase.from("notes").select("created_at,linked_to_type,tags")
+      .is("deleted_at", null).gte("created_at", dubaiDayStart(fourteenDaysAgo)).order("id").range(from, to)),
+    countLive(supabase, "links"),
+    countLive(supabase, "documents"),
+  ]))
+  // The error page, not charts with parts missing.
+  if (!snapshot) throw new Error("Could not load analytics")
   const [
-    { data: transactions, error: transactionsError },
-    { data: budgets, error: budgetsError },
-    { data: habits, error: habitsError },
-    { data: habitLogs, error: habitLogsError },
-    { data: journalEntries, error: journalEntriesError },
-    { data: focusSessions, error: focusSessionsError },
-    { data: goals, error: goalsError },
-    { data: tasks, error: tasksError },
-    { data: contacts, error: contactsError },
-    { data: interactions, error: interactionsError },
-    { data: notes, error: notesError },
-    { data: links, error: linksError },
-    { data: documents, error: documentsError },
-  ] = await Promise.all([
-    supabase.from("transactions").select("type,amount,category,date")
-    .is("deleted_at", null).gte("date", sixMonthsAgo).order("date"),
-    supabase.from("budgets").select("category,amount,period_start,created_at")
-    .is("deleted_at", null).eq("period", "monthly"),
-    supabase.from("habits").select("id,name,icon,target_days")
-    .is("deleted_at", null).eq("active", true),
-    supabase.from("habit_logs").select("habit_id,logged_date,completed")
-    .is("deleted_at", null).gte("logged_date", thirtyDaysAgo),
-    supabase.from("journal_entries").select("date,mood")
-    .is("deleted_at", null).gte("date", thirtyDaysAgo).not("mood", "is", null).order("date"),
-    supabase.from("focus_sessions").select("duration_minutes,started_at")
-    .is("deleted_at", null).gte("started_at", dubaiDayStart(fourteenDaysAgo)),
-    supabase.from("goals").select("title,status,category,progress")
-    .is("deleted_at", null),
-    supabase.from("tasks").select("status,priority,completed_at")
-    .is("deleted_at", null),
-    supabase.from("contacts").select("type,stage,deal_value")
-    .is("deleted_at", null),
-    supabase.from("interactions").select("date")
-    .is("deleted_at", null).gte("date", sixMonthsAgo),
-    supabase.from("notes").select("created_at,linked_to_type,tags")
-    .is("deleted_at", null).gte("created_at", dubaiDayStart(fourteenDaysAgo)),
-    supabase.from("links").select("id")
-    .is("deleted_at", null),
-    supabase.from("documents").select("id")
-    .is("deleted_at", null),
-  ])
-
-  const queryError = transactionsError ?? budgetsError ?? habitsError ??
-    habitLogsError ?? journalEntriesError ?? focusSessionsError ?? goalsError ??
-    tasksError ?? contactsError ?? interactionsError ?? notesError ?? linksError ??
-    documentsError
-  if (queryError) throw new Error(`Could not load analytics: ${queryError.message}`)
+    txns,
+    budgets,
+    habits,
+    habitLogs,
+    journalEntries,
+    focusSessions,
+    goalList,
+    taskList,
+    contactList,
+    interactions,
+    noteList,
+    totalLinksCount,
+    totalDocsCount,
+  ] = snapshot.data
 
   // Finance aggregations
-  const txns = transactions ?? []
   const monthlyFlow = buildMonthlyFlow(txns, today)
   const dailyFlow = buildDailyFlow(txns, today)
   const categorySpend = buildCategorySpend(txns)
   const budgetActual = buildBudgetActual(
-    budgets ?? [],
+    budgets,
     txns,
     monthStart,
     monthEnd,
   )
 
   // Wellness aggregations
-  const habitRates = buildHabitRates(habits ?? [], habitLogs ?? [], today)
-  const moodTrend = (journalEntries ?? []).flatMap((entry: AnalyticsJournalEntry) =>
+  const habitRates = buildHabitRates(habits, habitLogs, today)
+  const moodTrend = journalEntries.flatMap((entry: AnalyticsJournalEntry) =>
     typeof entry.mood === "number" && entry.mood > 0
       ? [{ date: format(parseISO(entry.date), "dd/MM"), mood: entry.mood }]
       : [],
   )
-  const focusMinutes = buildFocusMinutes(focusSessions ?? [], today)
+  const focusMinutes = buildFocusMinutes(focusSessions, today)
 
   // Goals aggregations
-  const goalList = goals ?? []
   const goalByStatus = buildGoalByStatus(goalList)
   const goalByCategory = buildGoalByCategory(goalList)
   const activeGoals = goalList
@@ -328,7 +337,6 @@ export default async function AnalyticsPage() {
     }))
 
   // Tasks aggregations
-  const taskList = tasks ?? []
   const taskByStatus = buildTaskByStatus(taskList)
   const taskByPriority = TASK_PRIORITIES.map((p) => ({
     priority: p,
@@ -337,25 +345,22 @@ export default async function AnalyticsPage() {
   const completedPerDay = buildCompletedPerDay(taskList, today)
 
   // CRM aggregations
-  const contactList = contacts ?? []
   const crmByStage = buildCrmByStage(contactList)
   const crmByType = buildCrmByType(contactList)
   const interactionActivity = buildInteractionActivity(
-    interactions ?? [],
+    interactions,
     today,
   )
 
   // Knowledge aggregations
-  const noteList = notes ?? []
   const notesPerDay = buildNotesPerDay(noteList, today)
   const notesByLinkedType = buildNotesByLinkedType(noteList)
   const topTags = buildTopTags(noteList)
   const totalNotesCount = noteList.length
-  const totalLinksCount = links?.length ?? 0
-  const totalDocsCount = documents?.length ?? 0
 
   return (
     <div className="p-3 md:p-5 space-y-8 max-w-6xl">
+      <PageSync tables={LIVE_TABLES} loadedAt={snapshot.loadedAt} />
       {/* Page header */}
       <div className="flex items-center gap-2.5 slide-up stagger-1">
         <IconTile icon={BarChart2} tone="info" size="md" />

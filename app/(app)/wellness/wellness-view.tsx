@@ -1,107 +1,63 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import dynamic from "next/dynamic";
 import { createClient } from "@/lib/supabase/client";
 import { currentUserId } from "@/lib/supabase/current-user";
 import type { Habit, HabitLog } from "@/lib/types/database";
 import { todayISO, todayDOW, display12h } from "@/lib/format";
 import { loadWellnessData, type WellnessData } from "@/lib/data/modules";
 import { isFreshSnapshot, type ServerSnapshot } from "@/lib/data/snapshot";
+import { useLinkedRecord, useLinkParam } from "@/lib/hooks/use-link-param";
+import { useLiveRefresh, type LiveTable } from "@/lib/hooks/use-live-refresh";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-} from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
-import { Label } from "@/components/ui/label";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { ColorSwatches } from "@/components/ui/color-swatches";
 import { IconTile } from "@/components/ui/icon-tile";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Fab } from "@/components/ui/fab";
 import { RowMenuTrigger } from "@/components/ui/row-menu-trigger";
-import { AffirmationDialog } from "@/components/wellness/affirmation-dialog";
 import {
   Plus,
   Flame,
   Timer,
   Loader2,
   Heart,
+  Clock,
   Pencil,
   Trash2,
   Archive,
   Check,
   X,
   Undo2,
-  Clock,
-  HeartPulse,
 } from "lucide-react";
 import { habitStreak } from "@/lib/wellness/streak";
 import { toast } from "sonner";
 
+// Opened by a tap, so they load after the page is usable.
+const HabitDialog = dynamic(() => import("./habit-dialog").then((m) => m.HabitDialog), {
+  ssr: false,
+});
+const FocusTimerDialog = dynamic(
+  () => import("./focus-timer-dialog").then((m) => m.FocusTimerDialog),
+  { ssr: false },
+);
+const AffirmationDialog = dynamic(
+  () => import("@/components/wellness/affirmation-dialog").then((m) => m.AffirmationDialog),
+  { ssr: false },
+);
+
 const DAYS_LONG = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-// Ordered Mon–Sun for the specific-days compact picker (matching calendar convention)
-const DAY_PICKER_LABELS = ["M", "T", "W", "T", "F", "S", "S"];
-const DAY_PICKER_DOW    = [1,   2,   3,   4,   5,   6,   0]; // Mon=1 … Sun=0
-
-const COLOR_SWATCHES = [
-  "#6366f1", // indigo (default)
-  "#f59e0b", // amber
-  "#10b981", // emerald
-  "#3b82f6", // blue
-  "#ef4444", // red
-  "#8b5cf6", // violet
-  "#ec4899", // pink
-  "#64748b", // slate
-];
-
-type RepeatMode = "daily" | "weekdays" | "weekends" | "specific";
-
-const REPEAT_MODES: readonly RepeatMode[] = ["daily", "weekdays", "weekends", "specific"];
-const REPEAT_LABELS: Record<RepeatMode, string> = {
-  daily: "Every day",
-  weekdays: "Weekdays (Mon–Fri)",
-  weekends: "Weekends (Sat–Sun)",
-  specific: "Specific days",
-};
-
-function isRepeatMode(value: unknown): value is RepeatMode {
-  return (
-    value === "daily" ||
-    value === "weekdays" ||
-    value === "weekends" ||
-    value === "specific"
-  );
-}
-
-function detectRepeatMode(h: Habit): RepeatMode {
-  const sorted = [...h.target_days].sort((a, b) => a - b).join(",");
-  if (sorted === "0,1,2,3,4,5,6") return "daily";
-  if (sorted === "1,2,3,4,5") return "weekdays";
-  if (sorted === "0,6") return "weekends";
-  return "specific";
-}
+const LIVE_TABLES: readonly LiveTable[] = ["habits", "habit_logs"];
 
 export function WellnessView({ initial }: { initial: ServerSnapshot<WellnessData> | null }) {
   const [habits, setHabits] = useState<Habit[]>(initial?.data.habits ?? []);
@@ -115,14 +71,14 @@ export function WellnessView({ initial }: { initial: ServerSnapshot<WellnessData
   const today = todayISO();
   const todayDow = todayDOW();
 
-  const fetchData = useCallback(async () => {
+  const fetchData = useCallback(async (quiet = false) => {
     try {
       const data = await loadWellnessData(createClient(), today);
       setHabits(data.habits);
       setLogs(data.logs);
     } catch (error) {
       console.error("[wellness] fetch failed:", error);
-      toast.error("Could not load habits. Please refresh and try again.");
+      if (!quiet) toast.error("Could not load habits. Please refresh and try again.");
     }
     setLoading(false);
   }, [today]);
@@ -133,21 +89,30 @@ export function WellnessView({ initial }: { initial: ServerSnapshot<WellnessData
     if (!isFreshSnapshot(initial)) fetchData();
   }, [fetchData, initial]);
 
-  // Quick-add intent: open the add-habit dialog when arriving with ?add=habit.
-  useEffect(() => {
-    const url = new URL(window.location.href);
-    if (url.searchParams.get("add") === "habit") {
-      setEditHabit(null);
-      setHabitDialogOpen(true);
-      url.searchParams.delete("add");
-      window.history.replaceState(null, "", url.pathname + url.search);
-    }
-  }, []);
+  // Keeps the page right when something changes elsewhere. Silent: a phone that
+  // has just woken up often has no connection for the first second.
+  useLiveRefresh(LIVE_TABLES, () => fetchData(true));
+
+  // ?add=habit (quick add) opens an empty form; ?habit= (a search result) opens
+  // that habit.
+  useLinkParam("add", (add) => {
+    if (add !== "habit") return;
+    setEditHabit(null);
+    setHabitDialogOpen(true);
+  });
+  useLinkedRecord(
+    "habit",
+    (db, id) => db.from("habits").select("*").eq("id", id).is("deleted_at", null).maybeSingle(),
+    (habit) => setViewHabit(habit),
+  );
 
   async function markDone(habitId: string) {
     const supabase = createClient();
     const userId = await currentUserId();
-    if (!userId) return;
+    if (!userId) {
+      toast.error("Your session expired. Please sign in again.");
+      return;
+    }
     const { error } = await supabase.from("habit_logs").upsert(
       {
         user_id: userId,
@@ -169,7 +134,10 @@ export function WellnessView({ initial }: { initial: ServerSnapshot<WellnessData
   async function markNotDone(habitId: string) {
     const supabase = createClient();
     const userId = await currentUserId();
-    if (!userId) return;
+    if (!userId) {
+      toast.error("Your session expired. Please sign in again.");
+      return;
+    }
     const { error } = await supabase.from("habit_logs").upsert(
       {
         user_id: userId,
@@ -437,7 +405,7 @@ export function WellnessView({ initial }: { initial: ServerSnapshot<WellnessData
 
       <HabitDialog
         open={habitDialogOpen}
-        onOpenChange={(v) => { setHabitDialogOpen(v); if (!v) setEditHabit(null); }}
+        onOpenChange={setHabitDialogOpen}
         habit={editHabit}
         onSaved={() => { fetchData(); toast.success(editHabit ? "Habit updated" : "Habit added"); }}
       />
@@ -452,365 +420,5 @@ export function WellnessView({ initial }: { initial: ServerSnapshot<WellnessData
         onConfirm={handleDeleteHabit}
       />
     </div>
-  );
-}
-
-// ─── Habit Dialog (create + edit) ────────────────────────────────────────────
-
-function HabitDialog({
-  open,
-  onOpenChange,
-  habit,
-  onSaved,
-}: {
-  open: boolean;
-  onOpenChange: (v: boolean) => void;
-  habit: Habit | null;
-  onSaved: () => void;
-}) {
-  const [name, setName] = useState("");
-  const [description, setDescription] = useState("");
-  const [repeatMode, setRepeatMode] = useState<RepeatMode>("daily");
-  const [targetDays, setTargetDays] = useState<number[]>([0, 1, 2, 3, 4, 5, 6]);
-  const [reminderTime, setReminderTime] = useState("");
-  const [color, setColor] = useState("#6366f1");
-  const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    if (habit) {
-      setName(habit.name);
-      setDescription(habit.description ?? "");
-      const mode = detectRepeatMode(habit);
-      setRepeatMode(mode);
-      setTargetDays(habit.target_days);
-      setReminderTime(habit.reminder_time?.slice(0, 5) ?? "");
-      setColor(habit.color ?? "#6366f1");
-    } else {
-      setName("");
-      setDescription("");
-      setRepeatMode("daily");
-      setTargetDays([0, 1, 2, 3, 4, 5, 6]);
-      setReminderTime("");
-      setColor("#6366f1");
-    }
-  }, [habit, open]);
-
-  function handleRepeatModeChange(mode: RepeatMode) {
-    setRepeatMode(mode);
-    if (mode === "daily") setTargetDays([0, 1, 2, 3, 4, 5, 6]);
-    else if (mode === "weekdays") setTargetDays([1, 2, 3, 4, 5]);
-    else if (mode === "weekends") setTargetDays([0, 6]);
-    // "specific": keep current targetDays so user can refine from the previous selection
-  }
-
-  function toggleDay(dow: number) {
-    setTargetDays((prev) =>
-      prev.includes(dow)
-        ? prev.filter((x) => x !== dow)
-        : [...prev, dow].sort((a, b) => a - b),
-    );
-  }
-
-  const repeatModeFrequency: Record<RepeatMode, "daily" | "weekly" | "custom"> = {
-    daily: "daily",
-    weekdays: "custom",
-    weekends: "custom",
-    specific: "custom",
-  };
-
-  const repeatModeTargetDays: Record<RepeatMode, number[]> = {
-    daily: [0, 1, 2, 3, 4, 5, 6],
-    weekdays: [1, 2, 3, 4, 5],
-    weekends: [0, 6],
-    specific: targetDays,
-  };
-
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    const frequency = repeatModeFrequency[repeatMode];
-    const target_days = repeatModeTargetDays[repeatMode];
-    if (!name.trim() || target_days.length === 0) return;
-
-    setSaving(true);
-    const supabase = createClient();
-    const payload = {
-      name: name.trim(),
-      description: description.trim() || null,
-      frequency,
-      target_days,
-      color,
-      reminder_time: reminderTime || null,
-    };
-
-    let errorMessage: string | null = null;
-    if (habit) {
-      const { error } = await supabase
-        .from("habits")
-        .update(payload)
-        .eq("id", habit.id);
-      errorMessage = error?.message ?? null;
-    } else {
-      const userId = await currentUserId();
-      if (!userId) { setSaving(false); return; }
-      const { error } = await supabase
-        .from("habits")
-        .insert({ ...payload, user_id: userId, active: true, icon: "⭐" });
-      errorMessage = error?.message ?? null;
-    }
-    if (errorMessage) {
-      console.error("[wellness] habit save failed:", errorMessage);
-      toast.error("Could not save the habit. Please try again.");
-      setSaving(false);
-      return;
-    }
-
-    setSaving(false);
-    onOpenChange(false);
-    onSaved();
-  }
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="md:max-w-md">
-        <DialogHeader icon={HeartPulse} tone="wellness">
-          <DialogTitle>{habit ? "Edit Habit" : "New Habit"}</DialogTitle>
-        </DialogHeader>
-        <form onSubmit={handleSubmit} className="space-y-4">
-          {/* 1. Name */}
-          <div className="space-y-2">
-            <Label>Name</Label>
-            <Input
-              placeholder="e.g. Morning run"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              autoFocus
-              required
-            />
-          </div>
-
-          {/* 2. Description (optional) */}
-          <div className="space-y-2">
-            <Label>
-              Description{" "}
-              <span className="text-muted-foreground text-xs font-normal">(optional)</span>
-            </Label>
-            <Textarea
-              placeholder="What this habit means to you…"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              rows={2}
-              className="resize-none"
-            />
-          </div>
-
-          {/* 3. Repeat */}
-          <div className="space-y-2">
-            <Label>Repeat</Label>
-            <Select
-              value={repeatMode}
-              onValueChange={(value) => {
-                if (isRepeatMode(value)) handleRepeatModeChange(value);
-              }}
-            >
-              <SelectTrigger>
-                <SelectValue>{REPEAT_LABELS[repeatMode]}</SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                {REPEAT_MODES.map((mode) => (
-                  <SelectItem key={mode} value={mode}>{REPEAT_LABELS[mode]}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-
-            {repeatMode === "specific" && (
-              <div className="flex gap-1 pt-1">
-                {DAY_PICKER_LABELS.map((label, i) => {
-                  const dow = DAY_PICKER_DOW[i];
-                  return (
-                    <button
-                      key={`${dow}-${i}`}
-                      type="button"
-                      onClick={() => toggleDay(dow)}
-                      aria-pressed={targetDays.includes(dow)}
-                      className={`flex-1 min-h-10 rounded-md text-xs font-semibold transition-colors ${
-                        targetDays.includes(dow)
-                          ? "bg-brand-action text-white"
-                          : "bg-muted text-muted-foreground hover:bg-accent"
-                      }`}
-                    >
-                      {label}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-
-          {/* 4. Reminder time (optional) */}
-          <div className="space-y-2">
-            <Label className="flex items-center gap-1.5">
-              <Clock className="w-3.5 h-3.5 text-muted-foreground" />
-              Reminder time{" "}
-              <span className="text-muted-foreground text-xs font-normal">(optional)</span>
-            </Label>
-            <Input
-              type="time"
-              value={reminderTime}
-              onChange={(e) => setReminderTime(e.target.value)}
-              className="w-36"
-            />
-          </div>
-
-          {/* 5. Color */}
-          <div className="space-y-2">
-            <Label>Color</Label>
-            <ColorSwatches colors={COLOR_SWATCHES} value={color} onChange={setColor} />
-          </div>
-
-          <DialogFooter>
-            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={saving || (repeatMode === "specific" && targetDays.length === 0)}>
-              {saving ? "Saving…" : habit ? "Update" : "Add Habit"}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-// ─── Focus Timer Dialog ───────────────────────────────────────────────────────
-
-function FocusTimerDialog({
-  open,
-  onOpenChange,
-}: {
-  open: boolean;
-  onOpenChange: (v: boolean) => void;
-}) {
-  const [minutes, setMinutes] = useState(25);
-  const [running, setRunning] = useState(false);
-  const [secondsLeft, setSecondsLeft] = useState(25 * 60);
-  const [startedAt, setStartedAt] = useState<Date | null>(null);
-
-  useEffect(() => {
-    if (!running) return;
-    if (secondsLeft <= 0) {
-      setRunning(false);
-      saveSession();
-      return;
-    }
-    const id = setInterval(() => setSecondsLeft((s) => s - 1), 1000);
-    return () => clearInterval(id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [running, secondsLeft]);
-
-  async function saveSession() {
-    if (!startedAt) return;
-    const supabase = createClient();
-    const userId = await currentUserId();
-    if (!userId) return;
-    const { error } = await supabase.from("focus_sessions").insert({
-      user_id: userId,
-      duration_minutes: minutes,
-      started_at: startedAt.toISOString(),
-      ended_at: new Date().toISOString(),
-      notes: null,
-    });
-    if (error) {
-      console.error("[wellness] focus session save failed:", error.message);
-      toast.error("Could not save the focus session. Please try again.");
-      return;
-    }
-    toast.success(`${minutes}min focus session saved!`);
-  }
-
-  function start() {
-    setSecondsLeft(minutes * 60);
-    setStartedAt(new Date());
-    setRunning(true);
-  }
-  function pause() { setRunning(false); }
-  function reset() {
-    if (running && startedAt) {
-      const elapsed = Math.floor((Date.now() - startedAt.getTime()) / 60000);
-      if (elapsed >= 1) saveSession();
-    }
-    setRunning(false);
-    setStartedAt(null);
-    setSecondsLeft(minutes * 60);
-  }
-
-  const mm = String(Math.floor(secondsLeft / 60)).padStart(2, "0");
-  const ss = String(secondsLeft % 60).padStart(2, "0");
-  const pct = ((minutes * 60 - secondsLeft) / (minutes * 60)) * 100;
-
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={(v) => {
-        if (!v) {
-          if (running && startedAt) {
-            const elapsed = Math.floor((Date.now() - startedAt.getTime()) / 60000);
-            if (elapsed >= 1) saveSession();
-          }
-          setRunning(false);
-          setStartedAt(null);
-          setSecondsLeft(minutes * 60);
-        }
-        onOpenChange(v);
-      }}
-    >
-      <DialogContent className="md:max-w-xs">
-        <DialogHeader icon={Timer} tone="wellness">
-          <DialogTitle>Focus Timer</DialogTitle>
-        </DialogHeader>
-        <div className="space-y-6 py-4">
-          <div className="relative w-40 h-40 mx-auto">
-            <svg viewBox="0 0 100 100" className="w-full h-full -rotate-90">
-              <circle cx="50" cy="50" r="45" fill="none" stroke="currentColor" strokeWidth="7" className="text-mod-wellness-tint" />
-              <circle
-                cx="50" cy="50" r="45" fill="none" stroke="currentColor" strokeWidth="7"
-                className="text-mod-wellness"
-                strokeDasharray={`${2 * Math.PI * 45}`}
-                strokeDashoffset={`${2 * Math.PI * 45 * (1 - pct / 100)}`}
-                strokeLinecap="round"
-                style={{ transition: "stroke-dashoffset 1s linear" }}
-              />
-            </svg>
-            <div className="absolute inset-0 flex items-center justify-center">
-              <span className="text-metric font-mono font-medium">{mm}:{ss}</span>
-            </div>
-          </div>
-          {!running && (
-            <div className="flex justify-center gap-2">
-              {[15, 25, 45, 60].map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  onClick={() => { setMinutes(m); setSecondsLeft(m * 60); }}
-                  aria-pressed={minutes === m}
-                  className={`min-h-10 px-3.5 rounded-full text-sm font-medium transition-colors ${minutes === m ? "bg-brand-action text-white" : "bg-muted text-muted-foreground hover:bg-accent hover:text-accent-foreground"}`}
-                >
-                  {m}m
-                </button>
-              ))}
-            </div>
-          )}
-          <div className="flex justify-center gap-3">
-            {!running ? (
-              <Button onClick={start} className="w-24">Start</Button>
-            ) : (
-              <>
-                <Button onClick={pause} variant="outline" className="w-24">Pause</Button>
-                <Button onClick={reset} variant="ghost" className="w-24">Reset</Button>
-              </>
-            )}
-          </div>
-        </div>
-      </DialogContent>
-    </Dialog>
   );
 }

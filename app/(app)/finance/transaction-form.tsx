@@ -40,6 +40,8 @@ type TransactionFieldsProps = {
   onCancel: () => void;
   onSaved: () => void;
   paymentMethods: PaymentMethod[];
+  /** By id, deleted wallets included. Needed to edit, not to add. */
+  walletNames?: Readonly<Record<string, string>>;
   findOrCreateByName: (name: string) => Promise<string | null>;
   categories: Category[];
   createCategory: (
@@ -61,6 +63,7 @@ export function TransactionFields({
   onCancel,
   onSaved,
   paymentMethods,
+  walletNames,
   findOrCreateByName,
   categories,
   createCategory,
@@ -78,7 +81,15 @@ export function TransactionFields({
   const [newCatName, setNewCatName] = useState("");
   const [creatingCat, setCreatingCat] = useState(false);
 
+  // The wallet of the transaction being edited stays on offer after it was
+  // deactivated or deleted, so saving an edit does not drop it.
+  const usedId = initial?.payment_method_id;
+  const usedName = usedId ? walletNames?.[usedId] ?? initial.payment_method ?? "Deleted wallet" : "";
   const activeWallets = paymentMethods.filter((m) => m.is_active);
+  const offeredWallets =
+    usedId && !activeWallets.some((m) => m.id === usedId)
+      ? [...activeWallets, { id: usedId, name: usedName }]
+      : activeWallets;
   const typeCategories = categories.filter((c) => c.type === type);
   const isIncome = type === "income";
 
@@ -86,7 +97,7 @@ export function TransactionFields({
   // the value → label map, which is how wallet UUIDs leaked into the trigger.
   const walletItems: Record<string, string> = {
     none: "—",
-    ...Object.fromEntries(activeWallets.map((m) => [m.id, m.name])),
+    ...Object.fromEntries(offeredWallets.map((m) => [m.id, m.name])),
     __other__: "Other…",
   };
   const categoryItems: Record<string, string> = {
@@ -161,7 +172,7 @@ export function TransactionFields({
       } else if (paymentMethodId) {
         resolvedMethodId = paymentMethodId;
         resolvedMethodName =
-          activeWallets.find((m) => m.id === paymentMethodId)?.name ?? null;
+          offeredWallets.find((m) => m.id === paymentMethodId)?.name ?? null;
       }
 
       if (initial) {
@@ -183,7 +194,10 @@ export function TransactionFields({
         }
       } else {
         const userId = await currentUserId();
-        if (!userId) return;
+        if (!userId) {
+          toast.error("Your session expired. Please sign in again.");
+          return;
+        }
 
         const { error } = await supabase.from("transactions").insert({
           user_id: userId,
@@ -307,7 +321,7 @@ export function TransactionFields({
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="none">—</SelectItem>
-              {activeWallets.map((m) => (
+              {offeredWallets.map((m) => (
                 <SelectItem key={m.id} value={m.id}>
                   {m.name}
                 </SelectItem>
@@ -412,6 +426,7 @@ export function TransactionForm({
   initial,
   onSaved,
   paymentMethods,
+  walletNames,
   findOrCreateByName,
   categories,
   createCategory,
@@ -422,6 +437,7 @@ export function TransactionForm({
   initial: Transaction | null;
   onSaved: () => void;
   paymentMethods: PaymentMethod[];
+  walletNames?: Readonly<Record<string, string>>;
   findOrCreateByName: (name: string) => Promise<string | null>;
   categories: Category[];
   createCategory: (
@@ -460,6 +476,7 @@ export function TransactionForm({
           onCancel={() => onOpenChange(false)}
           onSaved={onSaved}
           paymentMethods={paymentMethods}
+          walletNames={walletNames}
           findOrCreateByName={findOrCreateByName}
           categories={categories}
           createCategory={createCategory}

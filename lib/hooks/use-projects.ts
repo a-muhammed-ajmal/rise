@@ -1,11 +1,14 @@
 "use client";
 
-import { useState, useEffect, useCallback, useId } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { currentUserId } from "@/lib/supabase/current-user";
 import type { Project, ProjectCategory } from "@/lib/types/database";
 import { loadProjects } from "@/lib/data/tasks";
 import { isFreshSnapshot, type ServerSnapshot } from "@/lib/data/snapshot";
+import { useLiveRefresh, type LiveTable } from "./use-live-refresh";
+
+const LIVE_TABLES: readonly LiveTable[] = ["projects"];
 
 /** `initial` is a server-loaded snapshot, used only while fresh. */
 export function useProjects(initial?: ServerSnapshot<Project[]> | null) {
@@ -14,8 +17,6 @@ export function useProjects(initial?: ServerSnapshot<Project[]> | null) {
   const [projects, setProjects] = useState<Project[]>(snapshot?.data ?? []);
   const [loading, setLoading] = useState(!snapshot);
   const [error, setError] = useState<string | null>(null);
-  const id = useId();
-  const channelName = `projects-${id.replace(/:/g, "")}`;
 
   const fetchProjects = useCallback(async () => {
     try {
@@ -29,15 +30,9 @@ export function useProjects(initial?: ServerSnapshot<Project[]> | null) {
 
   useEffect(() => {
     if (!isFreshSnapshot(snapshot)) fetchProjects();
+  }, [fetchProjects, snapshot]);
 
-    const supabase = createClient();
-    const channel = supabase
-      .channel(channelName)
-      .on("postgres_changes", { event: "*", schema: "public", table: "projects" }, fetchProjects)
-      .subscribe();
-
-    return () => { supabase.removeChannel(channel); };
-  }, [fetchProjects, channelName, snapshot]);
+  useLiveRefresh(LIVE_TABLES, fetchProjects);
 
   async function createProject(
     name: string,
@@ -47,7 +42,7 @@ export function useProjects(initial?: ServerSnapshot<Project[]> | null) {
   ) {
     const supabase = createClient();
     const userId = await currentUserId();
-    if (!userId) return;
+    if (!userId) throw new Error("Not signed in");
     const { error: insertError } = await supabase.from("projects").insert({
       user_id: userId,
       name,

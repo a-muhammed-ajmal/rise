@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Square, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
@@ -16,9 +16,11 @@ function formatElapsed(seconds: number): string {
   return `${m}:${s}`;
 }
 
-function pickMimeType(): string {
-  const preferred = "audio/webm;codecs=opus";
-  return MediaRecorder.isTypeSupported(preferred) ? preferred : "audio/webm";
+// Safari before 18.4 records only MP4. Undefined lets the browser choose.
+function pickMimeType(): string | undefined {
+  return ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"].find((type) =>
+    MediaRecorder.isTypeSupported(type),
+  );
 }
 
 export function AudioRecorder({ onRecordingComplete, onCancel }: AudioRecorderProps) {
@@ -27,6 +29,8 @@ export function AudioRecorder({ onRecordingComplete, onCancel }: AudioRecorderPr
   const chunksRef = useRef<Blob[]>([]);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const complete = useEffectEvent(onRecordingComplete);
+  const giveUp = useEffectEvent(onCancel);
 
   useEffect(() => {
     let cancelled = false;
@@ -38,7 +42,7 @@ export function AudioRecorder({ onRecordingComplete, onCancel }: AudioRecorderPr
       } catch {
         if (!cancelled) {
           toast.error("Microphone access denied. Please allow microphone permissions and try again.");
-          onCancel();
+          giveUp();
         }
         return;
       }
@@ -49,8 +53,7 @@ export function AudioRecorder({ onRecordingComplete, onCancel }: AudioRecorderPr
       }
 
       streamRef.current = stream;
-      const mimeType = pickMimeType();
-      const recorder = new MediaRecorder(stream, { mimeType });
+      const recorder = new MediaRecorder(stream, { mimeType: pickMimeType() });
       mediaRecorderRef.current = recorder;
       chunksRef.current = [];
 
@@ -60,8 +63,10 @@ export function AudioRecorder({ onRecordingComplete, onCancel }: AudioRecorderPr
 
       recorder.onstop = () => {
         stream.getTracks().forEach((t) => t.stop());
-        const blob = new Blob(chunksRef.current, { type: mimeType });
-        onRecordingComplete(blob, mimeType);
+        // Closing the recorder, or leaving the page, throws the recording away.
+        if (cancelled) return;
+        const type = recorder.mimeType || "audio/webm";
+        complete(new Blob(chunksRef.current, { type }), type);
       };
 
       recorder.start(100); // collect chunks every 100ms
@@ -81,7 +86,6 @@ export function AudioRecorder({ onRecordingComplete, onCancel }: AudioRecorderPr
       }
       streamRef.current?.getTracks().forEach((t) => t.stop());
     };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   function handleStop() {

@@ -335,6 +335,65 @@ export const AUTO_TOOLS: FunctionDeclaration[] = [
     parameters: { type: Type.OBJECT, properties: {}, required: [] },
   },
   {
+    name: 'create_payment_method',
+    description: 'Create a wallet (bank account, card or cash). It starts at zero; set an opening balance with create_adjustment.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        name: { type: Type.STRING, description: 'Wallet name, e.g. "ADCB"' },
+        color: { type: Type.STRING, description: 'Hex colour, e.g. "#0C2443"' },
+      },
+      required: ['name'],
+    },
+  },
+  {
+    name: 'update_payment_method',
+    description: 'Rename or recolour a wallet, or turn it on or off. Cannot change the balance; use create_adjustment for that.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        payment_method_id: { type: Type.STRING, description: 'Wallet UUID from list_payment_methods' },
+        name: { type: Type.STRING, description: 'New name' },
+        color: { type: Type.STRING, description: 'Hex colour, e.g. "#0C2443"' },
+        is_active: { type: Type.BOOLEAN, description: 'false hides the wallet and leaves it out of net worth' },
+      },
+      required: ['payment_method_id'],
+    },
+  },
+  {
+    name: 'list_categories',
+    description: 'List the income and expense categories.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: { type: { type: Type.STRING, enum: ['income', 'expense'], description: 'Only this kind' } },
+      required: [],
+    },
+  },
+  {
+    name: 'create_category',
+    description: 'Create an income or expense category.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        name: { type: Type.STRING, description: 'Category name' },
+        type: { type: Type.STRING, enum: ['income', 'expense'], description: 'Which side it belongs to' },
+      },
+      required: ['name', 'type'],
+    },
+  },
+  {
+    name: 'update_category',
+    description: 'Rename a category. Past transactions keep the old name.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        category_id: { type: Type.STRING, description: 'Category UUID from list_categories' },
+        name: { type: Type.STRING, description: 'New name' },
+      },
+      required: ['category_id', 'name'],
+    },
+  },
+  {
     name: 'log_expense',
     description: 'Record an expense transaction in AED',
     parameters: {
@@ -863,12 +922,12 @@ export const AUTO_TOOLS: FunctionDeclaration[] = [
   },
   {
     name: 'search_data',
-    description: 'Search through tasks, notes, contacts, and goals by keyword',
+    description: 'Search everything by keyword: tasks, projects, contacts, notes, goals, transactions, debts, habits, links, documents and journal entries. Every word must match, in any order.',
     parameters: {
       type: Type.OBJECT,
       properties: {
         query: { type: Type.STRING, description: 'Search query' },
-        types: { type: Type.ARRAY, items: { type: Type.STRING, enum: ['tasks', 'notes', 'contacts', 'goals'] }, description: 'Which data types to search' },
+        types: { type: Type.ARRAY, items: { type: Type.STRING, enum: ['tasks', 'projects', 'contacts', 'notes', 'goals', 'transactions', 'debts', 'habits', 'links', 'documents', 'journal_entries'] }, description: 'Which data types to search. Leave out to search all of them.' },
       },
       required: ['query'],
     },
@@ -970,7 +1029,7 @@ export const REVERSIBLE_TOOLS: FunctionDeclaration[] = [
   // ─── GOALS ────────────────────────────────────────────────────────────────────
   {
     name: 'delete_goal',
-    description: 'Delete a goal and its milestones permanently (REQUIRES USER APPROVAL)',
+    description: 'Move a goal to the recycle bin. Reversible with restore_record. Its milestones are NOT deleted and its projects are unlinked. (REQUIRES USER APPROVAL in the app chat)',
     parameters: {
       type: Type.OBJECT,
       properties: {
@@ -984,7 +1043,7 @@ export const REVERSIBLE_TOOLS: FunctionDeclaration[] = [
   // ─── MILESTONES ───────────────────────────────────────────────────────────────
   {
     name: 'delete_milestone',
-    description: 'Delete a milestone permanently (REQUIRES USER APPROVAL)',
+    description: 'Move a milestone to the recycle bin. Reversible with restore_record. (REQUIRES USER APPROVAL in the app chat)',
     parameters: {
       type: Type.OBJECT,
       properties: {
@@ -998,7 +1057,7 @@ export const REVERSIBLE_TOOLS: FunctionDeclaration[] = [
   // ─── HABITS ───────────────────────────────────────────────────────────────────
   {
     name: 'delete_habit',
-    description: 'Delete a habit and all its logs permanently (REQUIRES USER APPROVAL)',
+    description: 'Move a habit to the recycle bin. Reversible with restore_record. Its logs are NOT deleted. (REQUIRES USER APPROVAL in the app chat)',
     parameters: {
       type: Type.OBJECT,
       properties: {
@@ -1026,7 +1085,7 @@ export const REVERSIBLE_TOOLS: FunctionDeclaration[] = [
   // ─── BUDGETS ──────────────────────────────────────────────────────────────────
   {
     name: 'delete_budget',
-    description: 'Delete a budget permanently (REQUIRES USER APPROVAL)',
+    description: 'Move a budget to the recycle bin. Reversible with restore_record. (REQUIRES USER APPROVAL in the app chat)',
     parameters: {
       type: Type.OBJECT,
       properties: {
@@ -1051,10 +1110,36 @@ export const REVERSIBLE_TOOLS: FunctionDeclaration[] = [
     },
   },
 
+  // ─── WALLETS AND CATEGORIES ───────────────────────────────────────────────────
+  {
+    name: 'delete_payment_method',
+    description: 'Move a wallet to the recycle bin. Its balance leaves net worth; its transactions stay. Reversible with restore_record. (REQUIRES USER APPROVAL in the app chat)',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        payment_method_id: { type: Type.STRING, description: 'Wallet UUID from list_payment_methods' },
+        payment_method_name: { type: Type.STRING, description: 'Wallet name for confirmation display' },
+      },
+      required: ['payment_method_id', 'payment_method_name'],
+    },
+  },
+  {
+    name: 'delete_category',
+    description: 'Move a category to the recycle bin. Past transactions keep its name. Reversible with restore_record. (REQUIRES USER APPROVAL in the app chat)',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        category_id: { type: Type.STRING, description: 'Category UUID from list_categories' },
+        category_name: { type: Type.STRING, description: 'Category name for confirmation display' },
+      },
+      required: ['category_id', 'category_name'],
+    },
+  },
+
   // ─── CONTACTS ─────────────────────────────────────────────────────────────────
   {
     name: 'delete_contact',
-    description: 'Delete a contact and all their interactions permanently (REQUIRES USER APPROVAL)',
+    description: 'Move a contact to the recycle bin. Reversible with restore_record. Their interactions are NOT deleted. (REQUIRES USER APPROVAL in the app chat)',
     parameters: {
       type: Type.OBJECT,
       properties: {
@@ -1068,7 +1153,7 @@ export const REVERSIBLE_TOOLS: FunctionDeclaration[] = [
   // ─── INTERACTIONS ─────────────────────────────────────────────────────────────
   {
     name: 'delete_interaction',
-    description: 'Delete an interaction record permanently (REQUIRES USER APPROVAL)',
+    description: 'Move an interaction to the recycle bin. Reversible with restore_record. (REQUIRES USER APPROVAL in the app chat)',
     parameters: {
       type: Type.OBJECT,
       properties: {
@@ -1082,7 +1167,7 @@ export const REVERSIBLE_TOOLS: FunctionDeclaration[] = [
   // ─── NOTES ────────────────────────────────────────────────────────────────────
   {
     name: 'delete_note',
-    description: 'Delete a note permanently (REQUIRES USER APPROVAL)',
+    description: 'Move a note to the recycle bin. Reversible with restore_record. (REQUIRES USER APPROVAL in the app chat)',
     parameters: {
       type: Type.OBJECT,
       properties: {
@@ -1096,7 +1181,7 @@ export const REVERSIBLE_TOOLS: FunctionDeclaration[] = [
   // ─── DOCUMENTS ────────────────────────────────────────────────────────────────
   {
     name: 'delete_document',
-    description: 'Delete a document metadata record permanently (REQUIRES USER APPROVAL)',
+    description: 'Move a document record to the recycle bin. Reversible with restore_record. (REQUIRES USER APPROVAL in the app chat)',
     parameters: {
       type: Type.OBJECT,
       properties: {
@@ -1110,7 +1195,7 @@ export const REVERSIBLE_TOOLS: FunctionDeclaration[] = [
   // ─── JOURNAL ENTRIES ──────────────────────────────────────────────────────────
   {
     name: 'delete_journal_entry',
-    description: 'Delete a journal entry permanently (REQUIRES USER APPROVAL)',
+    description: 'Move a journal entry to the recycle bin. Reversible with restore_record. (REQUIRES USER APPROVAL in the app chat)',
     parameters: {
       type: Type.OBJECT,
       properties: {
@@ -1124,7 +1209,7 @@ export const REVERSIBLE_TOOLS: FunctionDeclaration[] = [
   // ─── REVIEWS ──────────────────────────────────────────────────────────────────
   {
     name: 'delete_review',
-    description: 'Delete a review entry permanently (REQUIRES USER APPROVAL)',
+    description: 'Move a review to the recycle bin. Reversible with restore_record. (REQUIRES USER APPROVAL in the app chat)',
     parameters: {
       type: Type.OBJECT,
       properties: {
@@ -1138,7 +1223,7 @@ export const REVERSIBLE_TOOLS: FunctionDeclaration[] = [
   // ─── KNOWLEDGE ────────────────────────────────────────────────────────────────
   {
     name: 'delete_link',
-    description: 'Delete a saved link permanently (REQUIRES USER APPROVAL)',
+    description: 'Move a saved link to the recycle bin. Reversible with restore_record. (REQUIRES USER APPROVAL in the app chat)',
     parameters: {
       type: Type.OBJECT,
       properties: {
@@ -1152,7 +1237,7 @@ export const REVERSIBLE_TOOLS: FunctionDeclaration[] = [
   // ─── WELLNESS ─────────────────────────────────────────────────────────────────
   {
     name: 'delete_habit_log',
-    description: 'Undo / remove a habit log entry for a specific date (REQUIRES USER APPROVAL)',
+    description: 'Undo a habit log for one date by moving it to the recycle bin. Reversible with restore_record. (REQUIRES USER APPROVAL in the app chat)',
     parameters: {
       type: Type.OBJECT,
       properties: {

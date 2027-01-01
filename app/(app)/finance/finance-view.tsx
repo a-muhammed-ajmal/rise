@@ -6,17 +6,16 @@ import { currentUserId } from "@/lib/supabase/current-user";
 import type { Transaction, Budget, Debt, PaymentMethod, Category } from "@/lib/types/database";
 import { loadFinanceData, type FinanceData } from "@/lib/data/finance";
 import { isFreshSnapshot, type ServerSnapshot } from "@/lib/data/snapshot";
+import { useLinkedRecord, useLinkParam } from "@/lib/hooks/use-link-param";
+import { useLiveRefresh, type LiveTable } from "@/lib/hooks/use-live-refresh";
 import { useCategories } from "@/lib/hooks/use-categories";
-import { formatAEDWrappable, todayISO } from "@/lib/format";
+import { todayISO } from "@/lib/format";
 import { usePaymentMethods } from "@/lib/hooks/use-payment-methods";
 import { TransactionForm } from "./transaction-form";
 import { AddEntryDialog, isEntryKind, type EntryKind } from "./add-entry-dialog";
 import { EditDebtDialog, type DebtPreset } from "./debt-entry-fields";
-import { WalletForm } from "./wallet-form";
-import { AdjustBalanceForm } from "./adjust-balance-form";
-import { WalletCard } from "./wallet-card";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { CategoriesPanel } from "./categories-panel";
+import { WalletsTab } from "./wallets-tab";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { PageShell } from "@/components/layout/page-shell";
 import {
@@ -46,16 +45,16 @@ import { summarizeNetWorth } from "@/lib/finance/net-worth";
 import { monthBounds, summarizeMonth } from "@/lib/finance/month";
 import { needsAttention } from "@/lib/finance/attention";
 import { isOpenDebt, sortByDueDate } from "@/lib/finance/debts";
-import { Input } from "@/components/ui/input";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Fab } from "@/components/ui/fab";
-import { ChevronLeft, Loader2, Pencil, Plus, Trash2, Wallet } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import {
   startOfMonth,
   endOfMonth,
   format,
   addMonths,
   subMonths,
+  parseISO,
 } from "date-fns";
 import { toast } from "sonner";
 
@@ -69,6 +68,14 @@ export type FinanceInitial = {
   categories: ServerSnapshot<Category[]> | null;
 };
 
+const LIVE_TABLES: readonly LiveTable[] = [
+  "transactions",
+  "budgets",
+  "debts",
+  "payment_methods",
+  "categories",
+];
+
 export function FinanceView({ initial }: { initial: FinanceInitial }) {
   const [moneyView, setMoneyView] = useState<MoneyView>("activity");
   const [showCategories, setShowCategories] = useState(false);
@@ -81,7 +88,7 @@ export function FinanceView({ initial }: { initial: FinanceInitial }) {
   const [loading, setLoading] = useState(!initial.finance);
 
   // Monthly view state
-  const [selectedMonth, setSelectedMonth] = useState(new Date());
+  const [selectedMonth, setSelectedMonth] = useState(() => parseISO(todayISO()));
 
   // Add dialog — Expense | Income | Transfer | Debt
   const [entryOpen, setEntryOpen] = useState(false);
@@ -94,13 +101,6 @@ export function FinanceView({ initial }: { initial: FinanceInitial }) {
   const [editTxn, setEditTxn] = useState<Transaction | null>(null);
   const [deleteTxnId, setDeleteTxnId] = useState<string | null>(null);
 
-  // Wallet dialogs
-  const [walletFormOpen, setWalletFormOpen] = useState(false);
-  const [editWallet, setEditWallet] = useState<PaymentMethod | null>(null);
-  const [adjustWallet, setAdjustWallet] = useState<PaymentMethod | null>(null);
-  const [deactivateWalletId, setDeactivateWalletId] = useState<string | null>(null);
-
-  // Budget dialogs
   // Budget settings: open, and which category's box gets focus
   const [budgetSettings, setBudgetSettings] = useState<{ focus?: string } | null>(null);
   const [deleteBudgetId, setDeleteBudgetId] = useState<string | null>(null);
@@ -115,49 +115,49 @@ export function FinanceView({ initial }: { initial: FinanceInitial }) {
     createCategory,
     updateCategory,
     deleteCategory,
+    fetchCategories,
   } = useCategories(initial.categories);
 
 
-  // Quick-add intent: ?add=transfer (the dashboard tile) or any other entry
-  // kind opens the Add dialog on that tab.
-  useEffect(() => {
-    const url = new URL(window.location.href);
-    const add = url.searchParams.get("add");
-    if (isEntryKind(add)) {
-      setEntryKind(add);
-      setEntryOpen(true);
-      url.searchParams.delete("add");
-      window.history.replaceState(null, "", url.pathname + url.search);
-    }
-    // ?view=debts (a debt reminder) opens on that tab.
-    const requestedView = url.searchParams.get("view");
-    if (isMoneyView(requestedView)) {
-      setMoneyView(requestedView);
-      url.searchParams.delete("view");
-      window.history.replaceState(null, "", url.pathname + url.search);
-    }
-  }, []);
-
-  // Categories tab UI state
-  const [addCatType, setAddCatType] = useState<"income" | "expense" | null>(null);
-  const [addCatName, setAddCatName] = useState("");
-  const [editCatId, setEditCatId] = useState<string | null>(null);
-  const [editCatName, setEditCatName] = useState("");
-  const [deleteCatId, setDeleteCatId] = useState<string | null>(null);
+  // ?add=transfer (quick add) opens the Add dialog on that tab, ?view=debts (a
+  // debt reminder) opens that tab, ?transaction= and ?debt= (search results)
+  // open that record.
+  useLinkParam("add", (add) => {
+    if (isEntryKind(add)) openEntry(add);
+  });
+  useLinkParam("view", (view) => {
+    if (isMoneyView(view)) setMoneyView(view);
+  });
+  useLinkedRecord(
+    "transaction",
+    (db, id) =>
+      db.from("transactions").select("*").eq("id", id).is("deleted_at", null).maybeSingle(),
+    (txn) => {
+      setMoneyView("activity");
+      // Transfers and adjustments are deleted and entered again, never edited.
+      if (txn.type === "income" || txn.type === "expense") openTransaction(txn);
+    },
+  );
+  useLinkedRecord(
+    "debt",
+    (db, id) => db.from("debts").select("*").eq("id", id).is("deleted_at", null).maybeSingle(),
+    (debt) => {
+      setMoneyView("debts");
+      setEditDebt(debt);
+      setEditDebtOpen(true);
+    },
+  );
 
   const {
     paymentMethods,
+    walletNames,
     loading: walletsLoading,
     refresh: refreshWallets,
-    createPaymentMethod,
-    updatePaymentMethod,
-    setActiveStatus,
-    reorderPaymentMethods,
-    adjustBalance,
     findOrCreateByName,
+    ...walletActions
   } = usePaymentMethods(initial.paymentMethods);
 
-  const fetchData = useCallback(async () => {
+  const fetchData = useCallback(async (quiet = false) => {
     try {
       const data = await loadFinanceData(createClient());
       setAllTransactions(data.transactions);
@@ -165,7 +165,7 @@ export function FinanceView({ initial }: { initial: FinanceInitial }) {
       setDebts(data.debts);
     } catch (error) {
       console.error("[finance] fetch failed:", error);
-      toast.error("Could not load all finance data. Please refresh and try again.");
+      if (!quiet) toast.error("Could not load all finance data. Please refresh and try again.");
     } finally {
       setLoading(false);
     }
@@ -176,6 +176,12 @@ export function FinanceView({ initial }: { initial: FinanceInitial }) {
   useEffect(() => {
     if (!isFreshSnapshot(initial.finance)) fetchData();
   }, [fetchData, initial.finance]);
+
+  // Keeps the page right when something changes elsewhere. Silent: a phone that
+  // has just woken up often has no connection for the first second.
+  useLiveRefresh(LIVE_TABLES, () =>
+    Promise.all([fetchData(true), refreshWallets(true), fetchCategories()]),
+  );
 
   // ── Derived data ─────────────────────────────────────────────────────────────
 
@@ -248,15 +254,6 @@ export function FinanceView({ initial }: { initial: FinanceInitial }) {
   // Net worth = wallets + money owed to you − money you owe (open debts only).
   const netWorth = summarizeNetWorth(totalWalletBalance, openDebts);
 
-  // Wallet name lookup for activity rows
-  const walletNameById = useMemo(() => {
-    const map: Record<string, string> = {};
-    paymentMethods.forEach((m) => {
-      map[m.id] = m.name;
-    });
-    return map;
-  }, [paymentMethods]);
-
   /** Switch to a view and bring the tabs into sight. */
   function openView(view: MoneyView) {
     setMoneyView(view);
@@ -271,6 +268,12 @@ export function FinanceView({ initial }: { initial: FinanceInitial }) {
     setEntryKind(kind);
     setDebtPreset(preset);
     setEntryOpen(true);
+  }
+
+  function openTransaction(txn: Transaction) {
+    setEditTxn(txn);
+    setTxnType(txn.type === "income" ? "income" : "expense");
+    setTxnOpen(true);
   }
 
   async function refreshAll() {
@@ -357,60 +360,6 @@ export function FinanceView({ initial }: { initial: FinanceInitial }) {
     await fetchData();
   }
 
-  async function handleWalletSave(data: {
-    name: string;
-    balance: number;
-    color: string | null;
-  }) {
-    if (editWallet) {
-      await updatePaymentMethod(editWallet.id, {
-        name: data.name,
-        color: data.color,
-      });
-      toast.success("Wallet updated");
-    } else {
-      await createPaymentMethod(data);
-      toast.success("Wallet added");
-    }
-    setEditWallet(null);
-  }
-
-  function handleWalletReorder(id: string, direction: "up" | "down") {
-    const idx = sortedWallets.findIndex((m) => m.id === id);
-    if (direction === "up" && idx > 0) {
-      const swapped = [...sortedWallets];
-      [swapped[idx - 1], swapped[idx]] = [swapped[idx], swapped[idx - 1]];
-      reorderPaymentMethods(swapped.map((m) => m.id));
-    } else if (direction === "down" && idx < sortedWallets.length - 1) {
-      const swapped = [...sortedWallets];
-      [swapped[idx], swapped[idx + 1]] = [swapped[idx + 1], swapped[idx]];
-      reorderPaymentMethods(swapped.map((m) => m.id));
-    }
-  }
-
-  async function handleCategoryAdd(catType: "income" | "expense") {
-    if (!addCatName.trim()) return;
-    await createCategory(addCatName.trim(), catType);
-    setAddCatType(null);
-    setAddCatName("");
-    toast.success("Category added");
-  }
-
-  async function handleCategoryUpdate() {
-    if (!editCatId || !editCatName.trim()) return;
-    await updateCategory(editCatId, editCatName.trim());
-    setEditCatId(null);
-    setEditCatName("");
-    toast.success("Category renamed");
-  }
-
-  async function handleCategoryDelete() {
-    if (!deleteCatId) return;
-    await deleteCategory(deleteCatId);
-    setDeleteCatId(null);
-    toast.success("Category deleted");
-  }
-
   if (loading || walletsLoading) {
     return (
       <div className="flex items-center justify-center py-24">
@@ -453,227 +402,31 @@ export function FinanceView({ initial }: { initial: FinanceInitial }) {
           />
           <ActivityView
             transactions={allTransactions}
-            walletNameById={walletNameById}
+            walletNameById={walletNames}
             today={today}
-            onEdit={(txn) => {
-              setEditTxn(txn);
-              setTxnType(txn.type === "income" ? "income" : "expense");
-              setTxnOpen(true);
-            }}
+            onEdit={openTransaction}
             onDelete={setDeleteTxnId}
           />
         </TabsContent>
 
-        <TabsContent value="wallets" className="slide-up stagger-1 space-y-4">
-          <section
-            aria-label="Total balance"
-            className="finance-card flex flex-wrap items-end justify-between gap-3 p-3 md:p-4"
-          >
-            <div className="min-w-0">
-              <p className="flex items-center gap-2 text-sm text-muted-foreground">
-                <Wallet className="size-4 shrink-0 text-mod-finance" aria-hidden="true" />
-                Total balance
-              </p>
-              <p className={`mt-1.5 text-lg font-semibold tabular-nums break-words ${totalWalletBalance < 0 ? "text-[var(--color-danger)]" : ""}`}>
-                {formatAEDWrappable(totalWalletBalance)}
-              </p>
-              <p className="mt-0.5 text-label text-muted-foreground">
-                {activeWallets.length === 1 ? "1 active wallet" : `${activeWallets.length} active wallets`}
-              </p>
-            </div>
-            <Button
-              size="sm"
-              className="gap-1.5"
-              onClick={() => {
-                setEditWallet(null);
-                setWalletFormOpen(true);
-              }}
-            >
-              <Plus aria-hidden="true" /> Add wallet
-            </Button>
-          </section>
-
-          {sortedWallets.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-border bg-card px-4 py-10 text-center">
-              <p className="text-sm font-medium">No wallets yet</p>
-              <p className="mt-1 text-sm text-muted-foreground">Add a bank account, card or cash wallet to track its balance.</p>
-            </div>
-          ) : (
-            <ul aria-label="Wallets" className="finance-card divide-y divide-border overflow-hidden">
-              {sortedWallets.map((wallet, idx) => (
-                <WalletCard
-                  key={wallet.id}
-                  paymentMethod={wallet}
-                  isFirst={idx === 0}
-                  isLast={idx === sortedWallets.length - 1}
-                  onEdit={() => {
-                    setEditWallet(wallet);
-                    setWalletFormOpen(true);
-                  }}
-                  onAdjust={() => setAdjustWallet(wallet)}
-                  onToggleActive={() => {
-                    if (wallet.is_active) {
-                      setDeactivateWalletId(wallet.id);
-                    } else {
-                      setActiveStatus(wallet.id, true);
-                      toast.success("Wallet activated");
-                    }
-                  }}
-                  onMoveUp={() => handleWalletReorder(wallet.id, "up")}
-                  onMoveDown={() => handleWalletReorder(wallet.id, "down")}
-                />
-              ))}
-            </ul>
-          )}
+        <TabsContent value="wallets" className="slide-up stagger-1">
+          <WalletsTab
+            wallets={sortedWallets}
+            totalBalance={totalWalletBalance}
+            actions={walletActions}
+            onTransactionsChanged={() => fetchData()}
+          />
         </TabsContent>
 
         <TabsContent value="budgets" className="slide-up stagger-1">
           {showCategories ? (
-            <div className="space-y-4">
-              <Button variant="ghost" className="-ml-3 gap-1" onClick={() => setShowCategories(false)}>
-                <ChevronLeft aria-hidden="true" /> Budgets
-              </Button>
-              <h2 className="text-h2 font-semibold">Categories</h2>
-              <div className="space-y-4">
-                {(["expense", "income"] as const).map((catType) => {
-                  const typeCats = categories.filter((c) => c.type === catType);
-                  const atLimit = typeCats.length >= 10;
-                  return (
-                    <Card key={catType}>
-                      <CardHeader className="pb-2">
-                        <div className="flex items-center justify-between">
-                          <CardTitle className="text-sm capitalize">
-                            {catType} Categories
-                          </CardTitle>
-                          {!atLimit && addCatType !== catType && (
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              className="min-h-11 text-xs gap-1"
-                              onClick={() => {
-                                setAddCatType(catType);
-                                setAddCatName("");
-                                setEditCatId(null);
-                              }}
-                            >
-                              <Plus className="w-3 h-3" /> Add
-                            </Button>
-                          )}
-                        </div>
-                      </CardHeader>
-                      <CardContent className="space-y-1.5">
-                        {typeCats.length === 0 && addCatType !== catType && (
-                          <p className="text-sm text-muted-foreground">
-                            No categories yet.
-                          </p>
-                        )}
-                        {typeCats.map((cat) =>
-                          editCatId === cat.id ? (
-                            <div key={cat.id} className="flex items-center gap-2">
-                              <Input
-                                className="h-11 text-sm flex-1"
-                                value={editCatName}
-                                onChange={(e) => setEditCatName(e.target.value)}
-                                onKeyDown={(e) => {
-                                  if (e.key === "Enter") {
-                                    e.preventDefault();
-                                    handleCategoryUpdate();
-                                  }
-                                  if (e.key === "Escape") setEditCatId(null);
-                                }}
-                                autoFocus
-                              />
-                              <Button
-                                size="sm"
-                                className="min-h-11 text-xs shrink-0"
-                                disabled={!editCatName.trim()}
-                                onClick={handleCategoryUpdate}
-                              >
-                                Save
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                className="min-h-11 text-xs shrink-0"
-                                onClick={() => setEditCatId(null)}
-                              >
-                                Cancel
-                              </Button>
-                            </div>
-                          ) : (
-                            <div
-                              key={cat.id}
-                              className="flex items-center gap-2 py-0.5"
-                            >
-                              <span className="flex-1 text-sm">{cat.name}</span>
-                              <button
-                                type="button"
-                                aria-label="Rename category"
-                                className="h-11 w-11 inline-flex shrink-0 items-center justify-center rounded-md hover:bg-accent active:bg-accent text-muted-foreground"
-                                onClick={() => {
-                                  setEditCatId(cat.id);
-                                  setEditCatName(cat.name);
-                                  setAddCatType(null);
-                                }}
-                              >
-                                <Pencil className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                aria-label="Delete category"
-                                className="h-11 w-11 inline-flex shrink-0 items-center justify-center rounded-md hover:bg-accent active:bg-accent text-destructive"
-                                onClick={() => setDeleteCatId(cat.id)}
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          )
-                        )}
-                        {addCatType === catType && (
-                          <div className="flex items-center gap-2 pt-1">
-                            <Input
-                              className="h-11 text-sm flex-1"
-                              placeholder="Category name"
-                              value={addCatName}
-                              onChange={(e) => setAddCatName(e.target.value)}
-                              onKeyDown={(e) => {
-                                if (e.key === "Enter") {
-                                  e.preventDefault();
-                                  handleCategoryAdd(catType);
-                                }
-                                if (e.key === "Escape") setAddCatType(null);
-                              }}
-                              autoFocus
-                            />
-                            <Button
-                              size="sm"
-                              className="min-h-11 text-xs shrink-0"
-                              disabled={!addCatName.trim()}
-                              onClick={() => handleCategoryAdd(catType)}
-                            >
-                              Add
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              className="min-h-11 text-xs shrink-0"
-                              onClick={() => setAddCatType(null)}
-                            >
-                              Cancel
-                            </Button>
-                          </div>
-                        )}
-                        {atLimit && (
-                          <p className="text-xs text-muted-foreground pt-1">
-                            Limit of 10 reached.
-                          </p>
-                        )}
-                      </CardContent>
-                    </Card>
-                  );
-                })}
-              </div>
-            </div>
+            <CategoriesPanel
+              categories={categories}
+              onCreate={createCategory}
+              onRename={updateCategory}
+              onDelete={deleteCategory}
+              onBack={() => setShowCategories(false)}
+            />
           ) : (
             <BudgetsView
               monthLabel={monthLabel}
@@ -749,6 +502,7 @@ export function FinanceView({ initial }: { initial: FinanceInitial }) {
         defaultType={txnType}
         initial={editTxn}
         paymentMethods={paymentMethods}
+        walletNames={walletNames}
         findOrCreateByName={findOrCreateByName}
         categories={categories}
         createCategory={createCategory}
@@ -772,34 +526,11 @@ export function FinanceView({ initial }: { initial: FinanceInitial }) {
         />
       )}
 
-      <WalletForm
-        open={walletFormOpen}
-        onOpenChange={(v) => {
-          setWalletFormOpen(v);
-          if (!v) setEditWallet(null);
-        }}
-        initial={editWallet}
-        onSave={handleWalletSave}
-      />
-
-      <AdjustBalanceForm
-        open={!!adjustWallet}
-        onOpenChange={(v) => {
-          if (!v) setAdjustWallet(null);
-        }}
-        paymentMethod={adjustWallet}
-        onAdjust={async (id, current, target, reason) => {
-          await adjustBalance(id, current, target, reason);
-          toast.success("Balance adjusted");
-          await fetchData();
-        }}
-      />
-
       <EditDebtDialog
         open={editDebtOpen}
         onOpenChange={setEditDebtOpen}
         debt={editDebt}
-        onSaved={fetchData}
+        onSaved={() => fetchData()}
       />
 
       <ConfirmDialog
@@ -828,31 +559,6 @@ export function FinanceView({ initial }: { initial: FinanceInitial }) {
         title="Delete debt?"
         description="This debt record will move to the recycle bin and can be restored."
         onConfirm={handleDeleteDebt}
-      />
-      <ConfirmDialog
-        open={!!deleteCatId}
-        onOpenChange={(v) => {
-          if (!v) setDeleteCatId(null);
-        }}
-        title="Delete category?"
-        description="This category will be removed. Existing transactions keep their current label."
-        onConfirm={handleCategoryDelete}
-      />
-      <ConfirmDialog
-        open={!!deactivateWalletId}
-        onOpenChange={(v) => {
-          if (!v) setDeactivateWalletId(null);
-        }}
-        title="Deactivate wallet?"
-        description="This wallet will be hidden from dropdowns. Existing transactions are preserved."
-        confirmLabel="Deactivate"
-        onConfirm={async () => {
-          if (deactivateWalletId) {
-            await setActiveStatus(deactivateWalletId, false);
-            setDeactivateWalletId(null);
-            toast.success("Wallet deactivated");
-          }
-        }}
       />
     </PageShell>
   );

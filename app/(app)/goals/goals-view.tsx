@@ -1,47 +1,30 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import dynamic from "next/dynamic";
 import { createClient } from "@/lib/supabase/client";
-import { currentUserId } from "@/lib/supabase/current-user";
-import type { Goal, JournalEntry, Milestone } from "@/lib/types/database";
+import type { Goal, JournalEntry } from "@/lib/types/database";
 import { todayISO, formatDate } from "@/lib/format";
 import { loadGoalsData, type GoalsData } from "@/lib/data/modules";
 import { isFreshSnapshot, type ServerSnapshot } from "@/lib/data/snapshot";
+import { useLinkedRecord, useLinkParam } from "@/lib/hooks/use-link-param";
+import { useLiveRefresh, type LiveTable } from "@/lib/hooks/use-live-refresh";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-} from "@/components/ui/dialog";
-import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { IconTile } from "@/components/ui/icon-tile";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Fab } from "@/components/ui/fab";
 import { RowMenuTrigger } from "@/components/ui/row-menu-trigger";
-import { DateField } from "@/components/productivity/date-field";
 import {
   Plus,
   BookOpen,
@@ -50,33 +33,26 @@ import {
   Pencil,
   Trash2,
   CheckSquare,
-  Square,
   NotebookPen,
-  ListChecks,
 } from "lucide-react";
 import { toast } from "sonner";
+import { MOODS } from "./moods";
 
-const MOODS = [
-  { value: 1, emoji: "😞", label: "Rough" },
-  { value: 2, emoji: "😐", label: "Okay" },
-  { value: 3, emoji: "🙂", label: "Good" },
-  { value: 4, emoji: "😊", label: "Great" },
-  { value: 5, emoji: "🤩", label: "Amazing" },
-];
+// Opened by a tap, so they load after the page is usable.
+const GoalDialog = dynamic(() => import("./goal-dialog").then((m) => m.GoalDialog), { ssr: false });
+const JournalDialog = dynamic(() => import("./journal-dialog").then((m) => m.JournalDialog), {
+  ssr: false,
+});
+const MilestonesDialog = dynamic(
+  () => import("./milestones-dialog").then((m) => m.MilestonesDialog),
+  { ssr: false },
+);
 
 function isGoalsTab(value: unknown): value is "goals" | "journal" {
   return value === "goals" || value === "journal";
 }
 
-function isGoalCategory(value: unknown): value is Goal["category"] {
-  return (
-    value === "personal" ||
-    value === "professional" ||
-    value === "health" ||
-    value === "financial" ||
-    value === "other"
-  );
-}
+const LIVE_TABLES: readonly LiveTable[] = ["goals", "journal_entries"];
 
 export function GoalsView({ initial }: { initial: ServerSnapshot<GoalsData> | null }) {
   const [tab, setTab] = useState<"goals" | "journal">("goals");
@@ -94,7 +70,7 @@ export function GoalsView({ initial }: { initial: ServerSnapshot<GoalsData> | nu
   const [deleteJournalId, setDeleteJournalId] = useState<string | null>(null);
   const [milestonesGoal, setMilestonesGoal] = useState<Goal | null>(null);
 
-  const fetchData = useCallback(async () => {
+  const fetchData = useCallback(async (quiet = false) => {
     try {
       const data = await loadGoalsData(createClient(), todayISO());
       setGoals(data.goals);
@@ -102,7 +78,7 @@ export function GoalsView({ initial }: { initial: ServerSnapshot<GoalsData> | nu
       setTodayEntry(data.todayEntry);
     } catch (error) {
       console.error("[goals] fetch failed:", error);
-      toast.error("Could not load goals and journal. Please refresh and try again.");
+      if (!quiet) toast.error("Could not load goals and journal. Please refresh and try again.");
     }
     setLoading(false);
   }, []);
@@ -113,22 +89,40 @@ export function GoalsView({ initial }: { initial: ServerSnapshot<GoalsData> | nu
     if (!isFreshSnapshot(initial)) fetchData();
   }, [fetchData, initial]);
 
-  // Quick-add intent: open the goal or journal dialog via ?add=goal|journal.
-  useEffect(() => {
-    const url = new URL(window.location.href);
-    const add = url.searchParams.get("add");
+  // Keeps the page right when something changes elsewhere. Silent: a phone that
+  // has just woken up often has no connection for the first second.
+  useLiveRefresh(LIVE_TABLES, () => fetchData(true));
+
+  // ?add=goal|journal (quick add) opens an empty form; ?goal= and ?journal=
+  // (search results) open that record.
+  useLinkParam("add", (add) => {
     if (add === "goal") {
       setEditGoal(null);
       setGoalOpen(true);
     } else if (add === "journal") {
       setEditJournal(null);
       setJournalOpen(true);
-    } else {
-      return;
     }
-    url.searchParams.delete("add");
-    window.history.replaceState(null, "", url.pathname + url.search);
-  }, []);
+  });
+  useLinkedRecord(
+    "goal",
+    (db, id) => db.from("goals").select("*").eq("id", id).is("deleted_at", null).maybeSingle(),
+    (goal) => {
+      setTab("goals");
+      setEditGoal(goal);
+      setGoalOpen(true);
+    },
+  );
+  useLinkedRecord(
+    "journal",
+    (db, id) =>
+      db.from("journal_entries").select("*").eq("id", id).is("deleted_at", null).maybeSingle(),
+    (entry) => {
+      setTab("journal");
+      setEditJournal(entry);
+      setJournalOpen(true);
+    },
+  );
 
   async function handleDeleteGoal() {
     if (!deleteGoalId) return;
@@ -373,22 +367,18 @@ export function GoalsView({ initial }: { initial: ServerSnapshot<GoalsData> | nu
 
       <GoalDialog
         open={goalOpen}
-        onOpenChange={(v) => { setGoalOpen(v); if (!v) setEditGoal(null); }}
+        onOpenChange={setGoalOpen}
         goal={editGoal}
         onSaved={() => { fetchData(); toast.success(editGoal ? "Goal updated" : "Goal created"); }}
       />
       <JournalDialog
         open={journalOpen}
-        onOpenChange={(v) => { setJournalOpen(v); if (!v) setEditJournal(null); }}
+        onOpenChange={setJournalOpen}
         existing={editJournal ?? todayEntry}
         onSaved={() => { fetchData(); toast.success("Journal saved"); }}
       />
       {milestonesGoal && (
-        <MilestonesDialog
-          goal={milestonesGoal}
-          onClose={() => setMilestonesGoal(null)}
-          onSaved={fetchData}
-        />
+        <MilestonesDialog goal={milestonesGoal} onClose={() => setMilestonesGoal(null)} />
       )}
 
       <ConfirmDialog
@@ -406,441 +396,5 @@ export function GoalsView({ initial }: { initial: ServerSnapshot<GoalsData> | nu
         onConfirm={handleDeleteJournal}
       />
     </div>
-  );
-}
-
-// ─── Goal Dialog ──────────────────────────────────────────────────────────────
-
-function GoalDialog({
-  open,
-  onOpenChange,
-  goal,
-  onSaved,
-}: {
-  open: boolean;
-  onOpenChange: (v: boolean) => void;
-  goal: Goal | null;
-  onSaved: () => void;
-}) {
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
-  const [category, setCategory] = useState<Goal["category"]>("personal");
-  const [targetDate, setTargetDate] = useState("");
-  const [progress, setProgress] = useState(0);
-  const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    if (goal) {
-      setTitle(goal.title);
-      setDescription(goal.description ?? "");
-      setCategory(goal.category);
-      setTargetDate(goal.target_date ?? "");
-      setProgress(goal.progress);
-    } else {
-      setTitle(""); setDescription(""); setCategory("personal"); setTargetDate(""); setProgress(0);
-    }
-  }, [goal, open]);
-
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!title.trim()) return;
-    setSaving(true);
-    const supabase = createClient();
-    let errorMessage: string | null = null;
-    if (goal) {
-      const { error } = await supabase
-        .from("goals")
-        .update({
-          title,
-          description: description || null,
-          category,
-          target_date: targetDate || null,
-          progress,
-          status: progress === 100 ? "completed" : "active",
-        })
-        .eq("id", goal.id);
-      errorMessage = error?.message ?? null;
-    } else {
-      const userId = await currentUserId();
-      if (!userId) {
-        setSaving(false);
-        toast.error("Your session expired. Please sign in again.");
-        return;
-      }
-      const { error } = await supabase.from("goals").insert({
-          user_id: userId,
-          title,
-          description: description || null,
-          category,
-          target_date: targetDate || null,
-          progress,
-          status: "active",
-        });
-      errorMessage = error?.message ?? null;
-    }
-    if (errorMessage) {
-      console.error("[goals] save failed:", errorMessage);
-      toast.error("Could not save the goal. Please try again.");
-      setSaving(false);
-      return;
-    }
-    setSaving(false);
-    onOpenChange(false);
-    onSaved();
-  }
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="md:max-w-md">
-        <DialogHeader icon={Target} tone="goals">
-          <DialogTitle>{goal ? "Edit Goal" : "New Goal"}</DialogTitle>
-        </DialogHeader>
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="space-y-2">
-            <Label htmlFor="goal-title">Title</Label>
-            <Input id="goal-title" placeholder="What do you want to achieve?" value={title} onChange={(e) => setTitle(e.target.value)} autoFocus required />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="goal-description">Description</Label>
-            <Textarea id="goal-description" placeholder="Why does this matter?" value={description} onChange={(e) => setDescription(e.target.value)} rows={2} />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-2">
-              <Label htmlFor="goal-category">Category</Label>
-              <Select
-                value={category}
-                onValueChange={(value) => {
-                  if (isGoalCategory(value)) setCategory(value);
-                }}
-              >
-                <SelectTrigger id="goal-category" title="Category">
-                  <SelectValue className="capitalize" />
-                </SelectTrigger>
-                <SelectContent>
-                  {["personal", "professional", "health", "financial", "other"].map((c) => (
-                    <SelectItem key={c} value={c}>{c.charAt(0).toUpperCase() + c.slice(1)}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="goal-target-date">Target Date</Label>
-              <DateField
-                id="goal-target-date"
-                value={targetDate}
-                onChange={setTargetDate}
-                placeholder="Pick a date"
-              />
-            </div>
-          </div>
-          {goal && (
-            <div className="space-y-2">
-              <Label htmlFor="progress">Progress: {progress}%</Label>
-              <input
-                id="progress"
-                type="range" min={0} max={100} value={progress}
-                onChange={(e) => setProgress(Number(e.target.value))}
-                className="w-full accent-primary"
-              />
-            </div>
-          )}
-          <DialogFooter>
-            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
-            <Button type="submit" disabled={saving}>{saving ? "Saving…" : goal ? "Update" : "Create Goal"}</Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-// ─── Milestones Dialog ────────────────────────────────────────────────────────
-
-function MilestonesDialog({
-  goal,
-  onClose,
-  onSaved,
-}: {
-  goal: Goal;
-  onClose: () => void;
-  onSaved: () => void;
-}) {
-  const [milestones, setMilestones] = useState<Milestone[]>([]);
-  const [newTitle, setNewTitle] = useState("");
-  const [newDate, setNewDate] = useState("");
-  const [adding, setAdding] = useState(false);
-  const [deleteMilestoneId, setDeleteMilestoneId] = useState<string | null>(null);
-
-  async function loadMilestones() {
-    const supabase = createClient();
-    const { data, error } = await supabase
-      .from("milestones")
-      .select("*")
-      .is("deleted_at", null)
-      .eq("goal_id", goal.id)
-      .order("due_date", { ascending: true });
-    if (error) {
-      console.error("[goals] milestone fetch failed:", error.message);
-      toast.error("Could not load milestones. Please try again.");
-      return;
-    }
-    setMilestones(data ?? []);
-  }
-
-  useEffect(() => {
-    loadMilestones();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [goal.id]);
-
-  async function addMilestone(e: React.FormEvent) {
-    e.preventDefault();
-    if (!newTitle.trim()) return;
-    setAdding(true);
-    const supabase = createClient();
-    const userId = await currentUserId();
-    if (!userId) {
-      setAdding(false);
-      toast.error("Your session expired. Please sign in again.");
-      return;
-    }
-    const { error } = await supabase.from("milestones").insert({
-      user_id: userId,
-      goal_id: goal.id,
-      title: newTitle.trim(),
-      due_date: newDate || null,
-    });
-    if (error) {
-      console.error("[goals] milestone create failed:", error.message);
-      toast.error("Could not add the milestone. Please try again.");
-      setAdding(false);
-      return;
-    }
-    setNewTitle("");
-    setNewDate("");
-    setAdding(false);
-    loadMilestones();
-    toast.success("Milestone added");
-    onSaved();
-  }
-
-  async function toggleMilestone(m: Milestone) {
-    const supabase = createClient();
-    const { error } = await supabase
-      .from("milestones")
-      .update({
-        completed_at: m.completed_at ? null : new Date().toISOString(),
-      })
-      .eq("id", m.id);
-    if (error) {
-      console.error("[goals] milestone update failed:", error.message);
-      toast.error("Could not update the milestone. Please try again.");
-      return;
-    }
-    await loadMilestones();
-  }
-
-  async function handleDeleteMilestone() {
-    if (!deleteMilestoneId) return;
-    const supabase = createClient();
-    const { error } = await supabase
-      .from("milestones")
-      .update({ deleted_at: new Date().toISOString() })
-      .eq("id", deleteMilestoneId)
-      .is("deleted_at", null);
-    if (error) {
-      console.error("[goals] milestone soft delete failed:", error.message);
-      toast.error("Could not delete the milestone. Please try again.");
-      return;
-    }
-    setDeleteMilestoneId(null);
-    toast.success("Milestone moved to the recycle bin");
-    await loadMilestones();
-  }
-
-  return (
-    <Dialog open onOpenChange={onClose}>
-      <DialogContent className="md:max-w-md">
-        <DialogHeader icon={ListChecks} tone="goals">
-          <DialogTitle>Milestones</DialogTitle>
-          <DialogDescription className="line-clamp-1 text-xs">{goal.title}</DialogDescription>
-        </DialogHeader>
-        <div className="space-y-3">
-          <form onSubmit={addMilestone} className="grid grid-cols-[1fr_auto] gap-2 md:grid-cols-[1fr_9.5rem_auto]">
-            <Input
-              placeholder="Add a milestone…"
-              value={newTitle}
-              onChange={(e) => setNewTitle(e.target.value)}
-              className="col-span-2 md:col-span-1"
-              autoFocus
-            />
-            <Input
-              type="date"
-              aria-label="Due date"
-              value={newDate}
-              onChange={(e) => setNewDate(e.target.value)}
-            />
-            <Button type="submit" size="icon" aria-label="Add milestone" disabled={adding || !newTitle.trim()}>
-              <Plus className="w-4 h-4" aria-hidden="true" />
-            </Button>
-          </form>
-
-          {milestones.length === 0 ? (
-            <p className="text-sm text-muted-foreground text-center py-6">No milestones yet.</p>
-          ) : (
-            <div className="space-y-1 stagger-list">
-              {milestones.map((m) => (
-                <div key={m.id} className="flex items-center gap-3 py-1.5 pl-2.5 pr-1 rounded-lg transition-colors hover:bg-accent">
-                  <button
-                    type="button"
-                    aria-label={m.completed_at ? "Undo milestone" : "Complete milestone"}
-                    onClick={() => toggleMilestone(m)}
-                    className="hit-area shrink-0 rounded text-muted-foreground hover:text-mod-goals transition-colors"
-                  >
-                    {m.completed_at
-                      ? <CheckSquare className="mark-pop w-5 h-5 text-mod-goals" />
-                      : <Square className="w-5 h-5" />}
-                  </button>
-                  <p className={`text-sm flex-1 ${m.completed_at ? "line-through text-muted-foreground" : ""}`}>
-                    {m.title}
-                  </p>
-                  {m.due_date && (
-                    <span className="text-xs text-muted-foreground shrink-0">{formatDate(m.due_date)}</span>
-                  )}
-                  <button
-                    type="button"
-                    aria-label="Delete milestone"
-                    onClick={() => setDeleteMilestoneId(m.id)}
-                    className="hit-area shrink-0 h-8 w-8 inline-flex items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-[var(--color-danger-tint)] hover:text-destructive"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </DialogContent>
-
-      <ConfirmDialog
-        open={!!deleteMilestoneId}
-        onOpenChange={(v) => { if (!v) setDeleteMilestoneId(null); }}
-        title="Delete milestone?"
-        description="This milestone will move to the recycle bin and can be restored."
-        onConfirm={handleDeleteMilestone}
-      />
-    </Dialog>
-  );
-}
-
-// ─── Journal Dialog ───────────────────────────────────────────────────────────
-
-function JournalDialog({
-  open,
-  onOpenChange,
-  existing,
-  onSaved,
-}: {
-  open: boolean;
-  onOpenChange: (v: boolean) => void;
-  existing: JournalEntry | null;
-  onSaved: () => void;
-}) {
-  const [content, setContent] = useState("");
-  const [mood, setMood] = useState<number | null>(null);
-  const [energy, setEnergy] = useState<number | null>(null);
-  const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    if (existing) {
-      setContent(existing.content);
-      setMood(existing.mood);
-      setEnergy(existing.energy);
-    } else {
-      setContent(""); setMood(null); setEnergy(null);
-    }
-  }, [existing, open]);
-
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    setSaving(true);
-    const supabase = createClient();
-    const userId = await currentUserId();
-    if (!userId) {
-      setSaving(false);
-      toast.error("Your session expired. Please sign in again.");
-      return;
-    }
-
-    let errorMessage: string | null = null;
-    if (existing) {
-      const { error } = await supabase
-        .from("journal_entries")
-        .update({ content, mood, energy })
-        .eq("id", existing.id);
-      errorMessage = error?.message ?? null;
-    } else {
-      const { error } = await supabase.from("journal_entries").upsert({
-        user_id: userId,
-        date: todayISO(),
-        content,
-        mood,
-        energy,
-        tags: [],
-      });
-      errorMessage = error?.message ?? null;
-    }
-    if (errorMessage) {
-      console.error("[goals] journal save failed:", errorMessage);
-      toast.error("Could not save the journal entry. Please try again.");
-      setSaving(false);
-      return;
-    }
-
-    setSaving(false);
-    onOpenChange(false);
-    onSaved();
-  }
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="md:max-w-md">
-        <DialogHeader icon={NotebookPen} tone="goals">
-          <DialogTitle>{existing ? "Edit Entry" : "Today's Journal"}</DialogTitle>
-        </DialogHeader>
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="space-y-2">
-            <Label>How are you feeling?</Label>
-            <div className="grid grid-cols-5 gap-1.5">
-              {MOODS.map((m) => (
-                <button
-                  key={m.value}
-                  type="button"
-                  onClick={() => setMood(mood === m.value ? null : m.value)}
-                  aria-pressed={mood === m.value}
-                  className={`tone-goals flex flex-col items-center gap-1 py-2.5 px-1 rounded-lg border text-center transition-[background-color,border-color,transform] active:scale-95 ${mood === m.value ? "border-mod-goals bg-mod-goals-tint" : "border-border hover:bg-accent"}`}
-                >
-                  <span className="text-2xl">{m.emoji}</span>
-                  <span className="text-xs text-muted-foreground">{m.label}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className="space-y-2">
-            <Label>Write your thoughts</Label>
-            <Textarea
-              placeholder="What happened today? What are you grateful for?"
-              value={content}
-              onChange={(e) => setContent(e.target.value)}
-              rows={6}
-              autoFocus
-            />
-          </div>
-          <DialogFooter>
-            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
-            <Button type="submit" disabled={saving}>{saving ? "Saving…" : "Save Entry"}</Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
   );
 }

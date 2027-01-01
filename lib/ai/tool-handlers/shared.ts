@@ -3,6 +3,7 @@
 import { DELETABLE, type DeletableEntity } from "@/lib/ai/deletable";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { formatDateTime } from "@/lib/format";
+import { displayValue } from "@/lib/records/label";
 import type { Database } from "@/lib/types/database";
 
 export type ToolResult = { success: boolean; message: string; data?: unknown };
@@ -36,11 +37,13 @@ export async function isOwnedBy(
 ): Promise<boolean> {
   const { data } = await supabase
     .from(table)
-    .select("id")
+    .select("*")
     .eq("id", id)
     .eq("user_id", userId)
     .maybeSingle();
-  return !!data;
+  // A parent in the recycle bin is not a valid target either: money logged to a
+  // deleted wallet, or a milestone on a deleted goal, would vanish from view.
+  return !!data && displayValue(data, "deleted_at") === null;
 }
 
 export function notOwned(entity: string): ToolResult {
@@ -86,23 +89,6 @@ export function rangeFor(limit: number, offset: number): [number, number] {
 }
 
 // ─── Soft delete ──────────────────────────────────────────────────────────────
-
-/**
- * Reads one column off a row whose exact type is not known statically.
- *
- * The recycle-bin tools pick their table at runtime, so the row is a union of
- * 17 Row types and `row[column]` will not typecheck. Object.entries keeps this
- * honest without a type assertion (banned — see CLAUDE.md).
- */
-export function displayValue(row: unknown, column: string): string | null {
-  if (!row || typeof row !== "object") return null;
-  for (const [key, value] of Object.entries(row)) {
-    if (key !== column) continue;
-    if (value === null || value === undefined) return null;
-    return typeof value === "string" ? value : String(value);
-  }
-  return null;
-}
 
 /** "Task: \"Ship it\" (id 4f3a…)" — brief item 11: name plus id, every time. */
 export function describeRecord(entity: DeletableEntity, row: unknown): string {
@@ -239,6 +225,12 @@ export async function restoreRecord(
     .eq("user_id", userId)
     .select("*")
     .single();
+  // Live wallets and categories have unique names (20270101090000).
+  if (error?.code === "23505")
+    return {
+      success: false,
+      message: `A ${meta.label.toLowerCase()} with that name already exists. Rename it first, then restore this one.`,
+    };
   if (error) return dbErr("restore_record", error);
 
   return {

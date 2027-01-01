@@ -1,17 +1,15 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
+import dynamic from "next/dynamic";
 import { useProjects } from "@/lib/hooks/use-projects";
 import { useTasks } from "@/lib/hooks/use-tasks";
 import { useTaskSelection } from "@/lib/hooks/use-task-selection";
 import type { TaskSnapshotData } from "@/lib/data/tasks";
 import type { ServerSnapshot } from "@/lib/data/snapshot";
 import { TaskCard } from "@/components/productivity/task-card";
-import { TaskPopup } from "@/components/productivity/task-popup";
 import { SelectToggle } from "@/components/productivity/select-toggle";
 import { TaskToolbar } from "@/components/productivity/task-toolbar";
-import { AddProjectDialog } from "@/components/productivity/add-project-dialog";
-import { ProjectForm } from "@/components/productivity/project-form";
 import { PROJECT_CATEGORIES, PROJECT_COLOR_CLASS } from "@/components/productivity/task-constants";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -37,11 +35,24 @@ import {
   ChevronLeft,
 } from "lucide-react";
 import { formatDate } from "@/lib/format";
+import { useLinkedRecord, useLinkParam } from "@/lib/hooks/use-link-param";
 import { completeWithUndo } from "@/lib/tasks/complete-with-undo";
 import { sortTasks } from "@/lib/tasks/view-options";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import type { Project, ProjectCategory, Task } from "@/lib/types/database";
+
+// They load after the page is usable, the popup before the first tap on a task.
+const loadTaskPopup = () => import("@/components/productivity/task-popup");
+const TaskPopup = dynamic(() => loadTaskPopup().then((m) => m.TaskPopup), { ssr: false });
+const AddProjectDialog = dynamic(
+  () => import("@/components/productivity/add-project-dialog").then((m) => m.AddProjectDialog),
+  { ssr: false },
+);
+const ProjectForm = dynamic(
+  () => import("@/components/productivity/project-form").then((m) => m.ProjectForm),
+  { ssr: false },
+);
 
 // Loaded for the view's starting state: no project selected, so every task.
 export type ProjectsInitial = {
@@ -50,6 +61,7 @@ export type ProjectsInitial = {
 };
 
 export function ProjectsView({ initial }: { initial: ProjectsInitial }) {
+  useEffect(() => void loadTaskPopup(), []);
   const [addProjectCategory, setAddProjectCategory] = useState<ProjectCategory>("default");
   const [selectedProject, setSelectedProject] = useState<Project | null>(null);
 
@@ -67,8 +79,24 @@ export function ProjectsView({ initial }: { initial: ProjectsInitial }) {
   const { projects, loading: projectsLoading, createProject, updateProject, deleteProject } =
     useProjects(initial.projects);
 
-  const { tasks, loading: tasksLoading, createTask, updateTask, completeTask, restoreTasks, deleteTask, duplicateTask, starTask, bulkComplete, bulkDelete, bulkUpdate, refresh } =
+  const { tasks, loading: tasksLoading, createTask, completeTask, restoreTasks, bulkComplete, bulkDelete, bulkUpdate, refresh } =
     useTasks(selectedProject ? "project" : "all", selectedProject?.id, initial.tasks);
+
+  // ?add=project (search) opens an empty form; ?project= (a search result) opens
+  // that project.
+  useLinkParam("add", (add) => {
+    if (add === "project") openAddProject("default");
+  });
+  useLinkedRecord(
+    "project",
+    (db, id) => db.from("projects").select("*").eq("id", id).is("deleted_at", null).maybeSingle(),
+    (project) => {
+      selection.exit();
+      setDetailTask(null);
+      setCreatingTask(false);
+      setSelectedProject(project);
+    },
+  );
 
   // Kanban columns: group by category, hide empty, sort projects by created_at desc
   const kanbanColumns = useMemo(
@@ -105,12 +133,18 @@ export function ProjectsView({ initial }: { initial: ProjectsInitial }) {
 
   async function handleDeleteProject() {
     if (!deleteProjectId) return;
-    await deleteProject(deleteProjectId);
+    try {
+      await deleteProject(deleteProjectId);
+    } catch (error) {
+      console.error("[projects] delete failed:", error);
+      toast.error("Could not delete the project. Please try again.");
+      return;
+    }
     if (selectedProject?.id === deleteProjectId) {
       setSelectedProject(null);
       selection.exit();
     }
-    toast.success("Project deleted");
+    toast.success("Project moved to the recycle bin");
     setDeleteProjectId(null);
   }
 
@@ -127,10 +161,6 @@ export function ProjectsView({ initial }: { initial: ProjectsInitial }) {
     return {
       task,
       onComplete: handleComplete,
-      onUpdate: updateTask,
-      onDelete: deleteTask,
-      onDuplicate: duplicateTask,
-      onStar: starTask,
       onOpenDetail: (t: Task) => setDetailTask(t),
       projectName: task.project_id ? projectNameById.get(task.project_id) ?? null : null,
       bulkMode: selection.selecting,
@@ -455,9 +485,9 @@ export function ProjectsView({ initial }: { initial: ProjectsInitial }) {
       {/* Edit Project form */}
       <ProjectForm
         open={projectFormOpen}
-        onOpenChange={(v) => { setProjectFormOpen(v); if (!v) setEditProject(null); }}
-        initial={editProject}
-        onSaved={async (name, color, description, status, category) => {
+        onOpenChange={setProjectFormOpen}
+        project={editProject}
+        onSave={async (name, color, description, status, category) => {
           if (editProject) {
             await updateProject(editProject.id, { name, color, description, status, category });
             toast.success("Project updated");

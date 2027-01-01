@@ -5,11 +5,40 @@
 import { format, parseISO, startOfMonth } from "date-fns";
 import { todayDOW, addDaysISO, dubaiDayStart } from "@/lib/format";
 import { z } from "zod";
+import { findRecords, type SearchKind } from "@/lib/data/search";
 import { dbErr, badInput, type ToolHandlers } from "./shared";
 
+const SEARCH_TYPES = [
+  "tasks",
+  "projects",
+  "contacts",
+  "notes",
+  "goals",
+  "transactions",
+  "debts",
+  "habits",
+  "links",
+  "documents",
+  "journal_entries",
+] as const;
+
+const SEARCH_TYPE_KIND: Record<(typeof SEARCH_TYPES)[number], SearchKind> = {
+  tasks: "task",
+  projects: "project",
+  contacts: "contact",
+  notes: "note",
+  goals: "goal",
+  transactions: "transaction",
+  debts: "debt",
+  habits: "habit",
+  links: "link",
+  documents: "document",
+  journal_entries: "journal_entry",
+};
+
 const SearchDataInput = z.object({
-  query: z.string().min(1).max(200),
-  types: z.array(z.enum(["tasks", "notes", "contacts", "goals"])).optional(),
+  query: z.string().trim().min(1).max(200),
+  types: z.array(z.enum(SEARCH_TYPES)).optional(),
   limit: z.number().int().positive().max(50).optional(),
 });
 
@@ -185,74 +214,24 @@ export const insightHandlers = {
   search_data: async ({ input, supabase, userId }) => {
     const p = SearchDataInput.safeParse(input);
     if (!p.success) return badInput();
-    const {
-      query,
-      types = ["tasks", "notes", "contacts", "goals"],
-      limit: searchLimit = 5,
-    } = p.data;
-    const results: Record<string, unknown[]> = {};
-
-    await Promise.all([
-      types.includes("tasks") &&
-        supabase
-          .from("tasks")
-          .select("id, title, status, priority")
-          .eq("user_id", userId)
-          .is("deleted_at", null)
-          .ilike("title", `%${query}%`)
-          .limit(searchLimit)
-          .then(({ data }) => {
-            results.tasks = data ?? [];
+    const { query, types = SEARCH_TYPES, limit: searchLimit = 5 } = p.data;
+    let found: [string, readonly unknown[]][];
+    try {
+      found = await Promise.all(
+        [...new Set(types)].map(async (type): Promise<[string, readonly unknown[]]> => [
+          type,
+          await findRecords(supabase, SEARCH_TYPE_KIND[type], {
+            text: query,
+            userId,
+            limit: searchLimit,
           }),
-      types.includes("notes") &&
-        Promise.all([
-          supabase
-            .from("notes")
-            .select("id, title, content")
-            .eq("user_id", userId)
-            .is("deleted_at", null)
-            .ilike("title", `%${query}%`)
-            .limit(searchLimit),
-          supabase
-            .from("notes")
-            .select("id, title, content")
-            .eq("user_id", userId)
-            .is("deleted_at", null)
-            .ilike("content", `%${query}%`)
-            .limit(searchLimit),
-        ]).then(([byTitle, byContent]) => {
-          const seen = new Set<string>();
-          const combined = [
-            ...(byTitle.data ?? []),
-            ...(byContent.data ?? []),
-          ];
-          results.notes = combined
-            .filter((n) => !seen.has(n.id) && seen.add(n.id) !== undefined)
-            .slice(0, searchLimit);
-        }),
-      types.includes("contacts") &&
-        supabase
-          .from("contacts")
-          .select("id, name, company, email")
-          .eq("user_id", userId)
-          .is("deleted_at", null)
-          .ilike("name", `%${query}%`)
-          .limit(searchLimit)
-          .then(({ data }) => {
-            results.contacts = data ?? [];
-          }),
-      types.includes("goals") &&
-        supabase
-          .from("goals")
-          .select("id, title, progress, status")
-          .eq("user_id", userId)
-          .is("deleted_at", null)
-          .ilike("title", `%${query}%`)
-          .limit(searchLimit)
-          .then(({ data }) => {
-            results.goals = data ?? [];
-          }),
-    ]);
+        ]),
+      );
+    } catch (error) {
+      // "Nothing found" and "could not look" must never read the same.
+      return dbErr("search_data", error);
+    }
+    const results = Object.fromEntries(found);
 
     const total = Object.values(results).reduce(
       (s, arr) => s + arr.length,

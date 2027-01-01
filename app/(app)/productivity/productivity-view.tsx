@@ -1,6 +1,8 @@
 "use client";
 
-import { useState, useMemo, useEffect, useRef, type ReactNode } from "react";
+import { useLinkedRecord, useLinkParam } from "@/lib/hooks/use-link-param";
+import { useState, useMemo, useEffect, useRef } from "react";
+import dynamic from "next/dynamic";
 import { todayISO } from "@/lib/format";
 import { useTasks } from "@/lib/hooks/use-tasks";
 import { useProjects } from "@/lib/hooks/use-projects";
@@ -13,40 +15,20 @@ import {
 } from "@/lib/data/tasks";
 import { isFreshSnapshot, type ServerSnapshot } from "@/lib/data/snapshot";
 import {
-  GROUP_LABELS,
-  SORT_LABELS,
-  TAB_VIEW_CONFIG,
-  activeViewOptionCount,
   countOverdue,
   groupTasks,
-  isTaskGroup,
-  isTaskSort,
   isTaskTab,
   sortTasks,
   type TaskTab,
-  type TaskViewMode,
 } from "@/lib/tasks/view-options";
 import { completeWithUndo } from "@/lib/tasks/complete-with-undo";
 import { TaskCard } from "@/components/productivity/task-card";
-import { TaskPopup } from "@/components/productivity/task-popup";
-import { SelectToggle } from "@/components/productivity/select-toggle";
+import { TaskViewBar } from "@/components/productivity/task-view-bar";
 import { TaskToolbar } from "@/components/productivity/task-toolbar";
-import { TaskCalendar } from "@/components/productivity/task-calendar";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { IconTile } from "@/components/ui/icon-tile";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Fab } from "@/components/ui/fab";
@@ -57,11 +39,6 @@ import {
   Loader2,
   Star,
   CheckCircle2,
-  LayoutGrid,
-  Calendar,
-  SlidersHorizontal,
-  RotateCcw,
-  X,
   CheckSquare,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -69,27 +46,14 @@ import { cn } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
 import type { Project, Task } from "@/lib/types/database";
 
-const VIEW_MODE_BUTTONS: Array<{
-  mode: TaskViewMode;
-  icon: ReactNode;
-  label: string;
-}> = [
-  {
-    mode: "list",
-    icon: <List className="w-4 h-4" aria-hidden="true" />,
-    label: "List view",
-  },
-  {
-    mode: "grid",
-    icon: <LayoutGrid className="w-4 h-4" aria-hidden="true" />,
-    label: "Grid view",
-  },
-  {
-    mode: "calendar",
-    icon: <Calendar className="w-4 h-4" aria-hidden="true" />,
-    label: "Calendar view",
-  },
-];
+// They load after the list is usable: the popup right away, so the first tap on
+// a task opens it at once, and the calendar when it is first shown.
+const loadTaskPopup = () => import("@/components/productivity/task-popup");
+const TaskPopup = dynamic(() => loadTaskPopup().then((m) => m.TaskPopup), { ssr: false });
+const TaskCalendar = dynamic(
+  () => import("@/components/productivity/task-calendar").then((m) => m.TaskCalendar),
+  { ssr: false },
+);
 
 // Each tab says what it holds and offers the next step when it is empty.
 const EMPTY_STATES: Record<TaskTab, { title: string; body: string }> = {
@@ -107,33 +71,6 @@ const EMPTY_STATES: Record<TaskTab, { title: string; body: string }> = {
   },
 };
 
-// A removable chip for one active sort or group choice. The pseudo-element
-// stretches the tap area to 44px tall without making the chip look bigger.
-function OptionChip({
-  label,
-  clearLabel,
-  onClear,
-}: {
-  label: string;
-  clearLabel: string;
-  onClear: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClear}
-      className="relative inline-flex items-center gap-1 h-8 px-3 rounded-full text-xs font-semibold
-                 bg-[var(--mod-tasks-tint)] text-[var(--mod-tasks)]
-                 border border-[var(--mod-tasks)]/20 hover:opacity-80 transition-opacity
-                 before:absolute before:inset-x-0 before:-inset-y-1.5 before:content-['']"
-      aria-label={clearLabel}
-    >
-      {label}
-      <X className="w-3.5 h-3.5" aria-hidden="true" />
-    </button>
-  );
-}
-
 // Loaded for the view's starting state: the Today tab.
 export type ProductivityInitial = {
   tasks: ServerSnapshot<TaskSnapshotData> | null;
@@ -147,16 +84,11 @@ export function ProductivityView({
   initial: ProductivityInitial;
 }) {
   const [filter, setFilter] = useState<TaskTab>("today");
-  const { options, setSort, setGroup, setView, reset } = useTaskViewOptions();
-  const tabConfig = TAB_VIEW_CONFIG[filter];
   // Sort, group and layout are remembered per tab.
-  const { sort: sortBy, group: groupBy, view } = options[filter];
+  const viewOptions = useTaskViewOptions();
+  const { sort: sortBy, group: groupBy, view } = viewOptions.options[filter];
   // The calendar lays tasks out by day, so grouping has nothing to act on there.
-  const groupingApplies = view !== "calendar";
-  const effectiveGroup = groupingApplies ? groupBy : "none";
-  const activeOptionCount = activeViewOptionCount(filter, options[filter], {
-    grouping: groupingApplies,
-  });
+  const effectiveGroup = view === "calendar" ? "none" : groupBy;
 
   const [creatingTask, setCreatingTask] = useState(false);
   // Held as a snapshot, not an id looked up in `tasks`: saving a task that no
@@ -174,16 +106,12 @@ export function ProductivityView({
     tasks,
     loading,
     createTask,
-    updateTask,
     completeTask,
     reopenTask,
     restoreTasks,
-    deleteTask,
-    duplicateTask,
     bulkComplete,
     bulkDelete,
     bulkUpdate,
-    starTask,
     hasMore,
     loadingMore,
     loadMore,
@@ -192,37 +120,31 @@ export function ProductivityView({
 
   const { projects } = useProjects(initial.projects);
 
+  useEffect(() => void loadTaskPopup(), []);
   const popupOpen = useRef(false);
   useEffect(() => {
     popupOpen.current = creatingTask || detailTask !== null;
   }, [creatingTask, detailTask]);
 
-  // ?task=<id> — a reminder that was tapped, or a copied link — opens that task,
-  // which may be on any tab.
-  useEffect(() => {
-    const url = new URL(window.location.href);
-    const taskId = url.searchParams.get("task");
-    if (!taskId) return;
-    url.searchParams.delete("task");
-    window.history.replaceState(null, "", url.pathname + url.search);
-    loadTask(createClient(), taskId)
-      .then((task) => {
-        if (!task) {
-          toast.error("That task no longer exists");
-        } else if (popupOpen.current) {
-          // Another task was opened while this one loaded. Leave it as it is.
-          toast(task.title, {
-            action: { label: "Open", onClick: () => setDetailTask(task) },
-          });
-        } else {
-          setDetailTask(task);
-        }
-      })
-      .catch((error) => {
-        console.error("[productivity] linked task failed to load:", error);
-        toast.error("Couldn't open the task. Please try again.");
-      });
-  }, []);
+  // ?task=<id> — a reminder that was tapped, a copied link or a search result —
+  // opens that task, which may be on any tab.
+  useLinkedRecord(
+    "task",
+    async (db, id) => ({ data: await loadTask(db, id), error: null }),
+    (task) => {
+      if (popupOpen.current) {
+        // Another task was opened while this one loaded. Leave it as it is.
+        toast(task.title, {
+          action: { label: "Open", onClick: () => setDetailTask(task) },
+        });
+      } else {
+        setDetailTask(task);
+      }
+    },
+  );
+  useLinkParam("add", (add) => {
+    if (add === "task") setCreatingTask(true);
+  });
 
   const projectNameById = useMemo(
     () => new Map(projects.map((p) => [p.id, p.name])),
@@ -344,10 +266,6 @@ export function ProductivityView({
       task,
       onComplete: handleComplete,
       onReopen: handleReopen,
-      onUpdate: updateTask,
-      onDelete: deleteTask,
-      onDuplicate: duplicateTask,
-      onStar: starTask,
       onOpenDetail: (t: Task) => setDetailTask(t),
       projectName: task.project_id
         ? (projectNameById.get(task.project_id) ?? null)
@@ -379,9 +297,6 @@ export function ProductivityView({
   }
 
   const emptyState = EMPTY_STATES[filter];
-  const sortIsDefault = sortBy === tabConfig.defaults.sort;
-  const groupIsDefault =
-    !groupingApplies || groupBy === tabConfig.defaults.group;
 
   return (
     <div
@@ -442,166 +357,7 @@ export function ProductivityView({
         </Tabs>
       </div>
 
-      {/* ── Compact toolbar ────────────────────────────────────────── */}
-      {!loading && (
-        <div className="flex items-center gap-2 slide-up stagger-2">
-          {/* View mode — 3 icon buttons, 44px each */}
-          <div
-            role="group"
-            aria-label="Layout"
-            className="flex items-center rounded-lg border border-border overflow-hidden shrink-0"
-          >
-            {VIEW_MODE_BUTTONS.map(({ mode, icon, label }) => (
-              <button
-                key={mode}
-                type="button"
-                onClick={() => setView(filter, mode)}
-                className={cn(
-                  "inline-flex items-center justify-center size-11 transition-colors",
-                  view === mode
-                    ? "bg-primary text-primary-foreground"
-                    : "hover:bg-accent text-muted-foreground",
-                )}
-                aria-label={label}
-                aria-pressed={view === mode}
-              >
-                {icon}
-              </button>
-            ))}
-          </div>
-
-          {/* Sort + Group — the count says how many choices differ from this tab's default */}
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              className={cn(
-                "inline-flex items-center gap-1.5 h-11 px-3 text-xs rounded-md border transition-colors font-medium",
-                activeOptionCount > 0
-                  ? "border-[var(--brand)]/50 bg-[var(--brand-tint)] text-[var(--brand-text)]"
-                  : "border-border bg-background hover:bg-accent text-foreground",
-              )}
-              aria-label={
-                activeOptionCount > 0
-                  ? `Sort and group, ${activeOptionCount} changed from default`
-                  : "Sort and group"
-              }
-            >
-              <SlidersHorizontal className="w-4 h-4" aria-hidden="true" />
-              <span>Sort</span>
-              {activeOptionCount > 0 && (
-                <span
-                  className="inline-flex items-center justify-center min-w-5 h-5 px-1 rounded-full text-[11px] font-semibold tabular-nums bg-brand-action text-white"
-                  aria-hidden="true"
-                >
-                  {activeOptionCount}
-                </span>
-              )}
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-56">
-              <DropdownMenuGroup>
-                <DropdownMenuLabel className="text-xs">
-                  Sort by
-                </DropdownMenuLabel>
-                <DropdownMenuRadioGroup
-                  value={sortBy}
-                  onValueChange={(value) => {
-                    if (isTaskSort(value)) setSort(filter, value);
-                  }}
-                >
-                  {tabConfig.sorts.map((value) => (
-                    <DropdownMenuRadioItem
-                      key={value}
-                      value={value}
-                      className="min-h-11 text-sm md:min-h-9"
-                    >
-                      {SORT_LABELS[value]}
-                      {value === tabConfig.defaults.sort && (
-                        <span className="text-xs text-muted-foreground">
-                          (default)
-                        </span>
-                      )}
-                    </DropdownMenuRadioItem>
-                  ))}
-                </DropdownMenuRadioGroup>
-              </DropdownMenuGroup>
-              {groupingApplies && (
-                <>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuGroup>
-                    <DropdownMenuLabel className="text-xs">
-                      Group by
-                    </DropdownMenuLabel>
-                    <DropdownMenuRadioGroup
-                      value={groupBy}
-                      onValueChange={(value) => {
-                        if (isTaskGroup(value)) setGroup(filter, value);
-                      }}
-                    >
-                      {tabConfig.groups.map((value) => (
-                        <DropdownMenuRadioItem
-                          key={value}
-                          value={value}
-                          className="min-h-11 text-sm md:min-h-9"
-                        >
-                          {GROUP_LABELS[value]}
-                          {value === tabConfig.defaults.group && (
-                            <span className="text-xs text-muted-foreground">
-                              (default)
-                            </span>
-                          )}
-                        </DropdownMenuRadioItem>
-                      ))}
-                    </DropdownMenuRadioGroup>
-                  </DropdownMenuGroup>
-                </>
-              )}
-              {activeOptionCount > 0 && (
-                <>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    onClick={() => reset(filter)}
-                    className="min-h-11 gap-2 text-sm md:min-h-9"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-                    Reset to default
-                  </DropdownMenuItem>
-                </>
-              )}
-            </DropdownMenuContent>
-          </DropdownMenu>
-
-          {/* Select toggle — pushed to the right */}
-          <SelectToggle selection={selection} className="ml-auto" />
-        </div>
-      )}
-
-      {/* ── Active sort / group chips ───────────────────────────────── */}
-      {!loading && activeOptionCount > 0 && (
-        <div className="flex flex-wrap items-center gap-2 slide-up">
-          {!sortIsDefault && (
-            <OptionChip
-              label={`Sort: ${SORT_LABELS[sortBy]}`}
-              clearLabel={`Clear sort: ${SORT_LABELS[sortBy]}, back to ${SORT_LABELS[tabConfig.defaults.sort]}`}
-              onClear={() => setSort(filter, tabConfig.defaults.sort)}
-            />
-          )}
-          {!groupIsDefault && (
-            <OptionChip
-              label={`Group: ${GROUP_LABELS[groupBy]}`}
-              clearLabel={`Clear group: ${GROUP_LABELS[groupBy]}`}
-              onClear={() => setGroup(filter, tabConfig.defaults.group)}
-            />
-          )}
-          {activeOptionCount > 1 && (
-            <button
-              type="button"
-              onClick={() => reset(filter)}
-              className="relative h-8 px-2 text-xs font-medium text-[var(--brand-text)] hover:underline before:absolute before:inset-x-0 before:-inset-y-1.5 before:content-['']"
-            >
-              Reset
-            </button>
-          )}
-        </div>
-      )}
+      {!loading && <TaskViewBar tab={filter} viewOptions={viewOptions} selection={selection} />}
 
       {selection.selecting && selection.selectedIds.size === 0 && (
         <p className="text-xs text-muted-foreground" aria-live="polite">
@@ -665,10 +421,6 @@ export function ProductivityView({
             tasks={processedTasks}
             onComplete={handleComplete}
             onReopen={handleReopen}
-            onUpdate={updateTask}
-            onDelete={deleteTask}
-            onDuplicate={duplicateTask}
-            onStar={starTask}
             onOpenDetail={(t) => setDetailTask(t)}
             projectNameById={projectNameById}
             bulkMode={selection.selecting}

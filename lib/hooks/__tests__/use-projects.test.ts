@@ -101,7 +101,7 @@ describe("useProjects", () => {
     );
   });
 
-  it("createProject does nothing when user is null", async () => {
+  it("createProject fails when nobody is signed in, so the form can say so", async () => {
     mockSupabase.auth.getClaims.mockResolvedValueOnce({ data: null, error: null });
     setupQueryResolve([]);
     const { result } = renderHook(() => useProjects());
@@ -109,7 +109,7 @@ describe("useProjects", () => {
 
     const insertCallsBefore = mockQueryChain.insert.mock.calls.length;
     await act(async () => {
-      await result.current.createProject("Ghost", "#000");
+      await expect(result.current.createProject("Ghost", "#000")).rejects.toThrow("Not signed in");
     });
     expect(mockQueryChain.insert.mock.calls.length).toBe(insertCallsBefore);
   });

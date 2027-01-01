@@ -1,8 +1,15 @@
 import { type NextRequest } from 'next/server'
+import { contentSecurityPolicy } from '@/lib/csp'
 import { updateSession } from '@/lib/supabase/middleware'
 
 export async function proxy(request: NextRequest) {
-  return await updateSession(request)
+  const policy = contentSecurityPolicy(`'nonce-${btoa(crypto.randomUUID())}'`)
+  // Next.js reads the nonce from the request and puts it on its own scripts.
+  // That happens while rendering, so a page built ahead of time would not work.
+  request.headers.set('Content-Security-Policy', policy)
+  const response = await updateSession(request)
+  response.headers.set('Content-Security-Policy', policy)
+  return response
 }
 
 export const config = {

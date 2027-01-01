@@ -170,6 +170,7 @@ type CategoryRow = {
   name: string;
   type: "income" | "expense";
   created_at: string;
+  deleted_at: string | null;
 };
 type PaymentMethodRow = {
   id: string;
@@ -181,6 +182,7 @@ type PaymentMethodRow = {
   display_order: number;
   created_at: string;
   updated_at: string;
+  deleted_at: string | null;
 };
 type TransactionRow = {
   id: string;

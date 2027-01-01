@@ -1,4 +1,10 @@
-import { GoogleGenAI, type Chat, type Content, type Part } from "@google/genai";
+import {
+  GoogleGenAI,
+  type Chat,
+  type Content,
+  type GenerateContentConfig,
+  type Part,
+} from "@google/genai";
 import { createClient } from "@/lib/supabase/server";
 import { ALL_TOOLS, APPROVAL_TOOL_NAMES } from "@/lib/ai/tools";
 import { executeTool } from "@/lib/ai/execute-tool";
@@ -16,12 +22,14 @@ import { display12h, formatDate, toDubaiDateTime, todayISO, todayDOW } from "@/l
 import { checkRateLimit, rateLimitResponse } from "@/lib/rate-limit";
 import { evaluateFinancialGate, isMoneyTool } from "@/lib/ai/financial-safety";
 import { signApprovalToken, verifyApprovalToken } from "@/lib/ai/approval";
+import { findApprovalTarget } from "@/lib/ai/approval-target";
 import {
-  DELETABLE,
-  DELETE_TOOL_TARGETS,
-  type DeletableTable,
-  isDeletableEntity,
-} from "@/lib/ai/deletable";
+  addAreas,
+  LOAD_MORE_TOOLS,
+  routeAreas,
+  toolsForAreas,
+} from "@/lib/ai/tool-routing";
+import { liveRows } from "@/lib/data/live-rows";
 import {
   buildUntrustedAttachmentContext,
   canRunToolRound,
@@ -93,150 +101,19 @@ export type MessageParam = {
 
 const APPROVAL_TTL_MS = 2 * 60 * 1000;
 
-// ─── Approval ownership preflight ─────────────────────────────────────────────
-
-// Which table and argument identify the resource each approval tool acts on, so
-// the confirmation prompt can never name a row the user does not own. One table
-// drives one query instead of a per-tool if/else chain.
-//
-// `state` is what soft delete adds: a delete tool must find a LIVE row, while
-// restore and purge must find an already-deleted one. Confirming "restore X"
-// for a row that was never deleted would be as wrong as naming a row the user
-// does not own.
-type ApprovalResource = {
-  table: DeletableTable;
-  idArg: string;
-  label: string;
-  state: "live" | "deleted";
-};
-
-// The 17 delete_* tools are derived from the shared registry rather than
-// re-listed here — the two lists drifting apart is exactly how a tool ends up
-// with no ownership check at all.
-const DELETE_APPROVAL_RESOURCES: Record<string, ApprovalResource> =
-  Object.fromEntries(
-    Object.entries(DELETE_TOOL_TARGETS).map(([tool, target]) => {
-      const meta = DELETABLE[target.ownershipEntity ?? target.entity];
-      return [
-        tool,
-        {
-          table: meta.table,
-          idArg: target.idArg,
-          label: meta.label,
-          state: "live" as const,
-        },
-      ];
-    }),
-  );
-
-const APPROVAL_RESOURCES: Record<string, ApprovalResource> = {
-  ...DELETE_APPROVAL_RESOURCES,
-  update_transaction: {
-    table: "transactions",
-    idArg: "transaction_id",
-    label: "Transaction",
-    state: "live",
-  },
-  update_debt: {
-    table: "debts",
-    idArg: "debt_id",
-    label: "Debt",
-    state: "live",
-  },
-};
-
 async function countActivePaymentMethods(
   supabase: Awaited<ReturnType<typeof createClient>>,
   userId: string,
 ): Promise<number> {
-  const { count } = await supabase
+  const { data } = await supabase
     .from("payment_methods")
-    .select("id", { count: "exact", head: true })
+    .select("*")
     .eq("user_id", userId)
     .eq("is_active", true);
-  return count ?? 0;
-}
-
-/**
- * Resolves the resource for tools that pick their entity at call time
- * (restore_record, purge_record), where a static table map cannot.
- */
-function dynamicApprovalResource(
-  toolName: string,
-  args: Record<string, unknown>,
-): ApprovalResource | null {
-  if (toolName !== "restore_record" && toolName !== "purge_record") return null;
-  if (!isDeletableEntity(args.entity)) return null;
-  const meta = DELETABLE[args.entity];
-  // Both act on something already in the recycle bin.
-  return { table: meta.table, idArg: "id", label: meta.label, state: "deleted" };
-}
-
-async function approvalResourceExists(
-  supabase: Awaited<ReturnType<typeof createClient>>,
-  toolName: string,
-  args: Record<string, unknown>,
-  userId: string,
-): Promise<boolean> {
-  const resource =
-    APPROVAL_RESOURCES[toolName] ?? dynamicApprovalResource(toolName, args);
-  // e.g. bulk_complete_tasks / bulk_delete_records — no single row to check
-  if (!resource) return true;
-  const id = args[resource.idArg];
-  if (typeof id !== "string") return true; // let the tool's own zod schema reject it
-  const applyScope = async (query: ReturnType<typeof supabase.from>) => {
-    const scoped = resource.state === "deleted"
-      ? query.not("deleted_at", "is", null)
-      : query.is("deleted_at", null);
-    const { data, error } = await scoped.maybeSingle();
-    return !error && Boolean(data);
-  };
-  switch (resource.table) {
-    case "tasks":
-      return applyScope(supabase.from("tasks").select("id").eq("id", id).eq("user_id", userId));
-    case "projects":
-      return applyScope(supabase.from("projects").select("id").eq("id", id).eq("user_id", userId));
-    case "goals":
-      return applyScope(supabase.from("goals").select("id").eq("id", id).eq("user_id", userId));
-    case "milestones":
-      return applyScope(supabase.from("milestones").select("id").eq("id", id).eq("user_id", userId));
-    case "habits":
-      return applyScope(supabase.from("habits").select("id").eq("id", id).eq("user_id", userId));
-    case "habit_logs":
-      return applyScope(supabase.from("habit_logs").select("id").eq("id", id).eq("user_id", userId));
-    case "transactions":
-      return applyScope(supabase.from("transactions").select("id").eq("id", id).eq("user_id", userId));
-    case "budgets":
-      return applyScope(supabase.from("budgets").select("id").eq("id", id).eq("user_id", userId));
-    case "debts":
-      return applyScope(supabase.from("debts").select("id").eq("id", id).eq("user_id", userId));
-    case "contacts":
-      return applyScope(supabase.from("contacts").select("id").eq("id", id).eq("user_id", userId));
-    case "interactions":
-      return applyScope(supabase.from("interactions").select("id").eq("id", id).eq("user_id", userId));
-    case "notes":
-      return applyScope(supabase.from("notes").select("id").eq("id", id).eq("user_id", userId));
-    case "documents":
-      return applyScope(supabase.from("documents").select("id").eq("id", id).eq("user_id", userId));
-    case "links":
-      return applyScope(supabase.from("links").select("id").eq("id", id).eq("user_id", userId));
-    case "journal_entries":
-      return applyScope(supabase.from("journal_entries").select("id").eq("id", id).eq("user_id", userId));
-    case "reviews":
-      return applyScope(supabase.from("reviews").select("id").eq("id", id).eq("user_id", userId));
-    case "focus_sessions":
-      return applyScope(supabase.from("focus_sessions").select("id").eq("id", id).eq("user_id", userId));
-  }
+  return liveRows(data).length;
 }
 
 // ─── System prompt ────────────────────────────────────────────────────────────
-
-// Generated from the tier definition rather than hand-listed. The previous
-// hard-coded list had to be edited by hand every time a tool changed tier, and
-// a stale list teaches the model the wrong thing about what needs approval.
-const GATED_TOOL_LIST = [...APPROVAL_TOOL_NAMES]
-  .filter((name): name is string => typeof name === "string")
-  .join(", ");
 
 const SYSTEM_PROMPT = `You are RISE, the personal AI assistant of {NAME}.
 You have full access to their tasks, goals, finances (AED), habits, contacts, notes, and journal.
@@ -253,7 +130,8 @@ Key rules:
 - Always use AED for money amounts in UAE Dirham format.
 - Use DD/MM/YYYY for dates when displaying to the user.
 - When creating tasks from natural language, extract the due date intelligently (e.g. "tomorrow" → correct date).
-- For approval-required tools (${GATED_TOOL_LIST}): always call the tool — the system will intercept it and ask the user for approval before executing.
+- A tool marked "REQUIRES USER APPROVAL" is never executed directly: always call it, and the system asks the user before anything happens. Do not ask for permission in text first.
+- Only the tools this request is likely to need are loaded. If it needs something you have no tool for, call load_more_tools, then continue. Never say RISE cannot do something before trying that.
 - Deleting is reversible: delete_* moves a record to the recycle bin rather than destroying it. Say so when you delete something, and mention restore_record. Use list_deleted to find something the user wants back, and restore_record to bring it back.
 - purge_record destroys a record for good and only works on something already deleted. Never call it unless the user has clearly asked for permanent deletion, and tell them it cannot be undone.
 - Deleting a parent never deletes its history: a deleted project keeps its tasks (they are just unassigned), and a deleted habit or contact keeps its logs and interactions.
@@ -455,10 +333,11 @@ type FunctionCall = {
 async function streamModelTurn(
   chat: Chat,
   message: Part[],
+  config: GenerateContentConfig,
   onText: (text: string) => void,
 ): Promise<FunctionCall[]> {
   const calls: FunctionCall[] = [];
-  for await (const chunk of await chat.sendMessageStream({ message })) {
+  for await (const chunk of await chat.sendMessageStream({ message, config })) {
     const candidate = chunk.candidates?.[0];
     if (!candidate) continue;
     for (const part of candidate.content?.parts ?? []) {
@@ -540,12 +419,19 @@ export async function POST(request: Request) {
 
   const { context, profileContext, userName } = await buildContext(user.id, latestText);
   const today = format(parseISO(todayISO()), "dd/MM/yyyy");
-  const systemPrompt = SYSTEM_PROMPT
-    .replace("{TODAY}", today)
-    .replace("{NOW}", display12h(toDubaiDateTime(new Date()).time))
-    .replace("{NAME}", userName)
-    .replace("{PROFILE}", profileContext)
-    .replace("{CONTEXT}", context);
+  // One pass with a function: the values are user data, so a "$&" or a literal
+  // "{CONTEXT}" inside them must stay plain text.
+  const promptValues: Record<string, string> = {
+    TODAY: today,
+    NOW: display12h(toDubaiDateTime(new Date()).time),
+    NAME: userName,
+    PROFILE: profileContext,
+    CONTEXT: context,
+  };
+  const systemPrompt = SYSTEM_PROMPT.replace(
+    /\{(TODAY|NOW|NAME|PROFILE|CONTEXT)\}/g,
+    (_match, key: string) => promptValues[key] ?? "",
+  );
 
   // Separate conversation history from the last user message
   const history = messages.slice(0, -1);
@@ -584,7 +470,14 @@ export async function POST(request: Request) {
     return encoder.encode(`data: ${JSON.stringify(payload)}\n\n`);
   }
 
+  // Set when the reader goes away (Stop, or a closed tab): no further tool runs
+  // and no more tokens are spent on an answer nobody gets.
+  const reader = new AbortController();
+
   const readable = new ReadableStream({
+    cancel() {
+      reader.abort();
+    },
     async start(controller) {
       try {
         if (!process.env.GEMINI_API_KEY) {
@@ -592,13 +485,16 @@ export async function POST(request: Request) {
         }
         const chat = genai.chats.create({
           model: GEMINI_MODEL,
-          // No thinkingConfig: Gemini 3+ replaced thinkingBudget with levels, and
-          // the levels differ per model. Flash-Lite already defaults to minimal.
-          config: {
-            systemInstruction: systemPrompt,
-            tools: [{ functionDeclarations: ALL_TOOLS }],
-          },
           history: await toGeminiHistory(history),
+        });
+        // The tools can change between steps, so every step gets its own config.
+        // No thinkingConfig: Gemini 3+ replaced thinkingBudget with levels, and
+        // the levels differ per model. Flash-Lite already defaults to minimal.
+        let areas = routeAreas(messages);
+        const configForTurn = (): GenerateContentConfig => ({
+          systemInstruction: systemPrompt,
+          tools: [{ functionDeclarations: toolsForAreas(areas) }],
+          abortSignal: reader.signal,
         });
         const emitText = (text: string) =>
           controller.enqueue(sseChunk({ type: "text", text }));
@@ -618,10 +514,12 @@ export async function POST(request: Request) {
         let totalCalls = 0;
 
         for (;;) {
-          const functionCalls = await streamModelTurn(chat, message, emitText);
+          const functionCalls = await streamModelTurn(chat, message, configForTurn(), emitText);
           if (functionCalls.length === 0) break;
 
-          totalCalls += functionCalls.length;
+          // Loading tools is not an action, so it does not use up the budget of
+          // actions.
+          totalCalls += functionCalls.filter((fc) => fc.name !== LOAD_MORE_TOOLS).length;
           if (!canRunToolRound(roundsCompleted, totalCalls)) {
             controller.enqueue(
               sseChunk({
@@ -635,8 +533,25 @@ export async function POST(request: Request) {
 
           const toolResultParts: Part[] = [];
           let hasApproval = false;
+          // A step that only loads tools is free, but only while there is
+          // something left to load. That is what keeps this loop finite.
+          const isFreeStep =
+            areas !== null && functionCalls.every((fc) => fc.name === LOAD_MORE_TOOLS);
 
           for (const fc of functionCalls) {
+            reader.signal.throwIfAborted();
+            if (fc.name === LOAD_MORE_TOOLS) {
+              areas = addAreas(areas, fc.args.areas);
+              toolResultParts.push({
+                functionResponse: {
+                  id: fc.id,
+                  name: fc.name,
+                  response: { result: "Loaded. Use the new tools now." },
+                },
+              });
+              continue;
+            }
+
             // Money writes stay AUTO for small, fully-specified amounts but
             // escalate to the same signed-approval flow when the figure is
             // material or the payload is ambiguous.
@@ -664,14 +579,9 @@ export async function POST(request: Request) {
               attachmentGateSummary
             ) {
               // Never show a confirmation naming a row the user does not own.
-              const resourceExists = await approvalResourceExists(
-                supabase,
-                fc.name,
-                fc.args,
-                user.id,
-              );
+              const target = await findApprovalTarget(supabase, fc.name, fc.args, user.id);
 
-              if (!resourceExists) {
+              if (!target.found) {
                 toolResultParts.push({
                   functionResponse: {
                     id: fc.id,
@@ -696,6 +606,8 @@ export async function POST(request: Request) {
                 sseChunk({
                   type: "approval_required",
                   tool: { id: fc.id, name: fc.name, input: fc.args },
+                  // Read from the database, not from the model's own words.
+                  records: target.records,
                   reason: financialGateSummary ?? attachmentGateSummary,
                   token,
                 }),
@@ -729,7 +641,7 @@ export async function POST(request: Request) {
               },
             });
           }
-          roundsCompleted++;
+          if (!isFreeStep) roundsCompleted++;
 
           // A gated call ends this message: the user decides, and the approved
           // action runs on the second leg of the approval flow.
@@ -740,21 +652,18 @@ export async function POST(request: Request) {
         controller.enqueue(encoder.encode("data: [DONE]\n\n"));
         controller.close();
       } catch (err) {
+        if (reader.signal.aborted) return;
         // The raw error can carry Gemini/Supabase internals and env-var names.
         // Log it server-side against a correlation id; return a stable message.
         console.error(`[ai/chat] ${requestId} streaming error:`, err);
-        try {
-          controller.enqueue(
-            sseChunk({
-              type: "error",
-              message: "AI request failed. Please try again.",
-              requestId,
-            }),
-          );
-          controller.enqueue(encoder.encode("data: [DONE]\n\n"));
-        } catch {
-          // Controller already closed (client disconnected) — nothing to send.
-        }
+        controller.enqueue(
+          sseChunk({
+            type: "error",
+            message: "AI request failed. Please try again.",
+            requestId,
+          }),
+        );
+        controller.enqueue(encoder.encode("data: [DONE]\n\n"));
         controller.close();
       }
     },
