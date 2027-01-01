@@ -4,6 +4,7 @@ import {
   DELETABLE_ENTITIES,
   type DeletableEntity,
 } from "@/lib/ai/deletable";
+import { allRows } from "@/lib/data/all-rows";
 import { displayValue, recordLabel } from "@/lib/records/label";
 import { attachmentPath, TASK_ATTACHMENT_BUCKET } from "@/lib/task-attachments";
 import type { Database } from "@/lib/types/database";
@@ -88,13 +89,9 @@ export async function restoreFromBin(
   return data?.length ? "restored" : "missing";
 }
 
-/**
- * Deletes the files attached to tasks that are about to be destroyed. A file
- * that cannot be removed is left behind rather than keeping the task.
- */
-export async function removeTaskFiles(supabase: Client, taskRows: readonly unknown[]): Promise<void> {
-  const paths = taskRows.flatMap((row) => {
-    const attachments = row && typeof row === "object" && "attachments" in row ? row.attachments : null;
+/** Where the files attached to these tasks are stored, each once. */
+function filePaths(taskRows: readonly { attachments: unknown }[]): Set<string> {
+  const paths = taskRows.flatMap(({ attachments }) => {
     if (!Array.isArray(attachments)) return [];
     return attachments.flatMap((attachment: unknown) => {
       if (!attachment || typeof attachment !== "object") return [];
@@ -107,9 +104,44 @@ export async function removeTaskFiles(supabase: Client, taskRows: readonly unkno
       return path ? [path] : [];
     });
   });
-  if (paths.length === 0) return;
-  const { error } = await supabase.storage.from(TASK_ATTACHMENT_BUCKET).remove(paths);
-  if (error) console.error("[recycle-bin] attached files were not removed:", error.message);
+  return new Set(paths);
+}
+
+/**
+ * Deletes the files of tasks that are already gone, except those another task
+ * still uses: every occurrence of a repeating task points at the same files.
+ * When in doubt a file is left behind, because deleting it cannot be undone.
+ */
+async function removeTaskFiles(
+  supabase: Client,
+  goneTasks: readonly { attachments: unknown }[],
+): Promise<void> {
+  const paths = filePaths(goneTasks);
+  if (paths.size === 0) return;
+  try {
+    const remaining = await allRows((from, to) =>
+      supabase.from("tasks").select("attachments").order("id").range(from, to),
+    );
+    const inUse = filePaths(remaining);
+    const unused = [...paths].filter((path) => !inUse.has(path));
+    if (unused.length === 0) return;
+    const { error } = await supabase.storage.from(TASK_ATTACHMENT_BUCKET).remove(unused);
+    if (error) throw new Error(error.message);
+  } catch (error) {
+    console.error(
+      "[recycle-bin] attached files were not removed:",
+      error instanceof Error ? error.message : error,
+    );
+  }
+}
+
+/** Tasks first, their files after: a task that stays must keep its files. */
+async function purgeTasks(supabase: Client, ids: string[] | null): Promise<number> {
+  const removal = supabase.from("tasks").delete().not("deleted_at", "is", null);
+  const { data, error } = await (ids ? removal.in("id", ids) : removal).select("id, attachments");
+  if (error) throw new Error(error.message);
+  await removeTaskFiles(supabase, data ?? []);
+  return data?.length ?? 0;
 }
 
 /**
@@ -117,13 +149,8 @@ export async function removeTaskFiles(supabase: Client, taskRows: readonly unkno
  * ids are passed. `null` ids means everything of that kind.
  */
 async function purge(supabase: Client, entity: DeletableEntity, ids: string[] | null): Promise<number> {
-  const table = DELETABLE[entity].table;
-  if (entity === "task") {
-    const tasks = supabase.from("tasks").select("attachments").not("deleted_at", "is", null);
-    const { data } = await (ids ? tasks.in("id", ids) : tasks);
-    await removeTaskFiles(supabase, data ?? []);
-  }
-  const removal = supabase.from(table).delete().not("deleted_at", "is", null);
+  if (entity === "task") return purgeTasks(supabase, ids);
+  const removal = supabase.from(DELETABLE[entity].table).delete().not("deleted_at", "is", null);
   const { data, error } = await (ids ? removal.in("id", ids) : removal).select("id");
   if (hasNoBin(error)) return 0;
   if (error) throw new Error(error.message);

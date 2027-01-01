@@ -12,7 +12,7 @@ RISE is a single-user personal AI operating system that consolidates task manage
 
 - **Zero Regressions:** Ensure all 8 core functional modules render and operate error-free across updates.
 - **Architectural Parity:** Extend or remediate capabilities matching localized component and hook implementation styles.
-- **Testing Standard:** Maintain ≥ 85% Vitest line coverage strictly inside `lib/**` paths (excluding `lib/types/`). Current: 2080 tests, 99.19% lines — target met.
+- **Testing Standard:** Maintain ≥ 85% Vitest line coverage strictly inside `lib/**` paths (excluding `lib/types/`). Current: 2083 tests, 99.20% lines — target met.
 - **Authorization Verification:** Enforce explicit confirmation dialog gates for destructive AI assistant operations—never bypass `APPROVAL_TOOLS`.
 
 ## Tech Stack & Core Constraints
@@ -276,6 +276,7 @@ mistaken for a complete one. Helpers: `pageOf` / `pagedResult` / `rangeFor`.
   - Undo takes the next row back only while `updated_at = created_at`, i.e. nobody has changed it. An edited or finished one stays.
   - Completing again replaces a taken-back row with a fresh one. That is the one real `DELETE` on `tasks` outside `purge_record`, limited to that id, in the recycle bin and not done.
   - Overdue occurrences are skipped and count toward `COUNT`.
+  - Every occurrence points at the same attached files. A file may go only after its task is gone and no other task uses it (`removeTaskFiles()` in `lib/data/recycle-bin.ts`).
 - Recurrence rules from the assistant must pass `isSupportedRule()`: `parseRule()` drops parts it does not know (`BYDAY=1MO`, `BYSETPOS`), so such a rule would repeat on the wrong days. `BYMONTHDAY` is written by `nextOccurrence()` only, to return to the 31st after a shorter month.
 - `duplicate_task`: copies due date/time, project, area, priority, labels and estimated time; resets `status` (done→todo), `recurrence`, `reminder`, `is_focus`/`focus_date`, and `subtasks` on the copy.
 - `update_habit_log` is the only handler that branches on a Postgres error code: a `23505` on a `logged_date` move (colliding with another live log for the same habit/day) returns a friendly message instead of the generic `dbErr()`.
