@@ -8,8 +8,8 @@ Living specification for the RISE codebase. Describes what is currently implemen
 
 | Metric | Value |
 | --- | --- |
-| Test count | 2080 passing across 120 test files |
-| Line coverage | 99.19% on `lib/**` |
+| Test count | 2083 passing across 120 test files |
+| Line coverage | 99.20% on `lib/**` |
 | Migrations | 29 files (001–023 plus 6 timestamped migrations: 3 hardening, 1 `avatars` bucket, 1 push reminders, 1 wallet and category bin with live sync) |
 | DB tables | 33 (RLS enabled on all) |
 | AI tools | 70 AUTO + 19 REVERSIBLE + 9 APPROVAL = 98 total (a chat turn about one area sends only that area's tools) |
@@ -86,7 +86,7 @@ Canonical specification: [.claude/skills/frontend-design/DESIGN_SYSTEM.md](.clau
 
 | Metric | Target |
 | --- | --- |
-| Test coverage | ≥ 85% line on `lib/**` excluding `lib/types/` (current: 99.19% — target met) |
+| Test coverage | ≥ 85% line on `lib/**` excluding `lib/types/` (current: 99.20% — target met) |
 | Build | `next build` exits 0; 0 TypeScript errors |
 | Lint | ESLint exits 0; 0 errors, 0 warnings (previously-tracked warnings cleared 2026-07-04) |
 | SSE first chunk | < 3 s under normal Gemini API latency |
@@ -311,7 +311,7 @@ RISE ships Claude Code skills and commands that enforce architectural patterns d
 - All 8 module pages (productivity, finance, wellness, goals, CRM, knowledge, analytics, assistant) render without runtime errors.
 - AI assistant streams text and executes approved tool calls end-to-end.
 - `npm run build` exits 0 (0 TypeScript errors, 0 lint warnings).
-- `npm run test:coverage` reports ≥ 85% line coverage over `lib/**` (excluding `lib/types/`). Current: 2080 tests, 99.19%.
+- `npm run test:coverage` reports ≥ 85% line coverage over `lib/**` (excluding `lib/types/`). Current: 2083 tests, 99.20%.
 - Pushing `main` produces a working Vercel production deployment.
 
 ---

@@ -6,7 +6,6 @@ import {
   emptyBin,
   loadRecycleBin,
   purgeFromBin,
-  removeTaskFiles,
   restoreFromBin,
 } from "../recycle-bin";
 
@@ -15,6 +14,8 @@ const gone = (id: string, day: number, fields: Row = {}): Row => ({
   deleted_at: `2027-01-${String(day).padStart(2, "0")}T08:00:00Z`,
   ...fields,
 });
+
+const file = (path: string) => ({ name: "a.pdf", type: "application/pdf", storage_path: path });
 
 /** FakeAdmin plus the one Storage call the bin makes. */
 function bin(tables: Record<string, Row[]>, storageError: string | null = null) {
@@ -112,10 +113,43 @@ describe("deleting for good", () => {
     expect(remove).toHaveBeenCalledExactlyOnceWith(["user-1/a.pdf"]);
   });
 
+  it("keeps the files when the task could not be deleted", async () => {
+    const { db, remove } = bin({ tasks: [gone("t", 1, { attachments: [file("user-1/a.pdf")] })] });
+    db.failNext.push("tasks:delete");
+    await expect(purgeFromBin(db.client, { entity: "task", id: "t" })).rejects.toThrow("tasks is unavailable");
+    expect(db.rows("tasks")).toHaveLength(1);
+    expect(remove).not.toHaveBeenCalled();
+  });
+
+  it("keeps a file that another occurrence of a repeating task still uses", async () => {
+    const { db, remove } = bin({
+      tasks: [
+        gone("done", 1, { attachments: [file("user-1/shared.pdf"), file("user-1/own.pdf")] }),
+        { id: "next", deleted_at: null, attachments: [file("user-1/shared.pdf")] },
+      ],
+    });
+    expect(await emptyBin(db.client)).toBe(1);
+    expect(remove).toHaveBeenCalledExactlyOnceWith(["user-1/own.pdf"]);
+
+    db.rows("tasks")[0].deleted_at = "2027-01-02T08:00:00Z";
+    expect(await emptyBin(db.client)).toBe(1);
+    expect(remove).toHaveBeenLastCalledWith(["user-1/shared.pdf"]);
+  });
+
+  it("keeps the files when it cannot tell whether another task uses them", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { db, remove } = bin({ tasks: [gone("t", 1, { attachments: [file("user-1/a.pdf")] })] });
+    db.failNext.push("tasks:select");
+    expect(await purgeFromBin(db.client, { entity: "task", id: "t" })).toBe(true);
+    expect(remove).not.toHaveBeenCalled();
+    expect(log).toHaveBeenCalledWith(expect.any(String), "tasks is unavailable");
+  });
+
   it("still deletes the task when its files cannot be removed", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
-    const { db, remove } = bin({}, "storage is down");
-    await removeTaskFiles(db.client, [{ attachments: [{ name: "a", type: "", storage_path: "u/a" }] }, {}, null]);
+    const { db, remove } = bin({ tasks: [gone("t", 1, { attachments: [file("u/a")] })] }, "storage is down");
+    expect(await purgeFromBin(db.client, { entity: "task", id: "t" })).toBe(true);
+    expect(db.rows("tasks")).toHaveLength(0);
     expect(remove).toHaveBeenCalledOnce();
     expect(log).toHaveBeenCalledWith(expect.any(String), "storage is down");
   });

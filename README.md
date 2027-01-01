@@ -161,7 +161,7 @@ Not scheduled through `pg_cron`: set the cadence under
 | Auth | Google OAuth via Supabase; single-user gate via `ALLOWED_USER_EMAIL` |
 | PWA | Service worker (`sw.js`) + Web Push at the exact minute (`web-push`, scheduled by pg_cron) |
 | Charts | Recharts |
-| Testing | Vitest 4 + Testing Library (2080 tests, 99.19% line coverage) + Playwright |
+| Testing | Vitest 4 + Testing Library (2083 tests, 99.20% line coverage) + Playwright |
 | Hosting | Vercel (Fluid Compute) |
 
 ---
@@ -540,8 +540,8 @@ curl -s https://<your-app>/api/mcp \
 
 | Metric | Value |
 | --- | --- |
-| Test count | 2080 passing across 120 test files |
-| Line coverage | 99.19% on `lib/**` |
+| Test count | 2083 passing across 120 test files |
+| Line coverage | 99.20% on `lib/**` |
 | DB tables | 33 (RLS enabled on all) |
 | AI tools | 98 (70 AUTO + 19 REVERSIBLE + 9 APPROVAL) |
 | Migrations | 29 files (001–023 plus 6 timestamped migrations: 3 hardening, 1 `avatars` bucket, 1 push reminders, 1 wallet and category bin with live sync) |
