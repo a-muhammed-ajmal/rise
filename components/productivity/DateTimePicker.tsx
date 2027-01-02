@@ -1,8 +1,9 @@
 'use client'
 
-import { useMemo, useState, useCallback } from 'react'
+import { useMemo, useState } from 'react'
 import { ChevronLeft, ChevronRight, Clock, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Wheel, WheelGroup } from '@/components/ui/wheel-picker'
 import { cn } from '@/lib/utils'
 
 interface DateTimePickerProps {
@@ -44,18 +45,17 @@ function isDateDisabled(date: Date, minDate?: Date, maxDate?: Date, disabledDate
   return disabledDates.some((d) => normalizeDate(d).getTime() === normalized.getTime())
 }
 
-function clampHour(raw: string): string {
-  const n = parseInt(raw, 10)
-  if (isNaN(n) || n < 1) return '12'
-  if (n > 12) return '12'
-  return String(n)
-}
+// 12 comes first, as on a clock: index 0 is 12, index 1 is 1.
+const HOURS = Array.from({ length: 12 }, (_, i) => String(i || 12).padStart(2, '0'))
+const MINUTES = Array.from({ length: 60 }, (_, i) => String(i).padStart(2, '0'))
+const MERIDIEMS = ['AM', 'PM']
 
-function clampMinute(raw: string): string {
-  const n = parseInt(raw, 10)
-  if (isNaN(n) || n < 0) return '00'
-  if (n > 59) return '59'
-  return String(n).padStart(2, '0')
+/** A time added from scratch starts on a full hour, not at 12:33. */
+function startingTime(date: Date, exact: boolean) {
+  const hour = date.getHours()
+  const minute = date.getMinutes()
+  if (exact || minute === 0) return { hour, minute }
+  return { hour: Math.min(hour + 1, 23), minute: 0 }
 }
 
 function safeDate(d: Date | undefined | null): Date {
@@ -83,9 +83,9 @@ export const DateTimePicker = ({
   const [selected, setSelected] = useState<Date>(() => safeDate(initialDate))
   const [viewMonth, setViewMonth] = useState(selected.getMonth())
   const [viewYear, setViewYear] = useState(selected.getFullYear())
-  const [hourField, setHourField] = useState(String(selected.getHours() % 12 || 12))
-  const [minuteField, setMinuteField] = useState(String(selected.getMinutes()).padStart(2, '0'))
-  const [meridiem, setMeridiem] = useState<'AM' | 'PM'>(selected.getHours() >= 12 ? 'PM' : 'AM')
+  // 24-hour clock. The wheels show it as hour, minute and AM/PM.
+  const [time, setTime] = useState(() => startingTime(selected, timeEnabled))
+  const isPM = time.hour >= 12
 
   const daysInMonth = getDaysInMonth(viewYear, viewMonth)
   const firstWeekday = getFirstWeekday(viewYear, viewMonth)
@@ -114,31 +114,12 @@ export const DateTimePicker = ({
     const final = new Date(selected)
     const effectiveHasTime = showTimeSection && timeEnabled
     if (effectiveHasTime) {
-      const h12 = parseInt(hourField, 10) || 12
-      const clamped = Math.min(12, Math.max(1, h12))
-      const min = parseInt(minuteField, 10) || 0
-      const clampedMin = Math.min(59, Math.max(0, min))
-      let h24: number
-      if (meridiem === 'AM') {
-        h24 = clamped === 12 ? 0 : clamped
-      } else {
-        h24 = clamped === 12 ? 12 : clamped + 12
-      }
-      final.setHours(h24, clampedMin, 0, 0)
+      final.setHours(time.hour, time.minute, 0, 0)
     } else {
       final.setHours(0, 0, 0, 0)
     }
     onSave(final, effectiveHasTime)
   }
-
-  function handleTimeInput(value: string, target: 'hour' | 'minute') {
-    const sanitized = value.replace(/\D/g, '').slice(0, 2)
-    if (target === 'hour') setHourField(sanitized)
-    else setMinuteField(sanitized)
-  }
-
-  const handleHourBlur = useCallback(() => setHourField(prev => clampHour(prev)), [])
-  const handleMinuteBlur = useCallback(() => setMinuteField(prev => clampMinute(prev)), [])
 
   const navBtnCls = 'tap-target flex items-center justify-center rounded-full border border-border transition hover:border-[var(--border-focus)] hover:bg-[var(--brand-tint)]'
 
@@ -267,54 +248,35 @@ export const DateTimePicker = ({
               Add time
             </button>
           ) : (
-            /* Compact time row — no clock dial */
-            <div className="flex items-center gap-3 bg-[var(--brand-tint)] px-5 py-3">
-              {/* Hour */}
-              <input
-                type="text"
-                inputMode="numeric"
-                value={hourField}
-                onChange={e => handleTimeInput(e.target.value, 'hour')}
-                onBlur={handleHourBlur}
-                maxLength={2}
-                className="w-9 border-b-2 border-[var(--brand)] bg-transparent text-center text-xl font-semibold text-[var(--brand-text)] outline-none"
-                aria-label="Hour"
-              />
-              <span className="text-xl font-semibold text-foreground/40">:</span>
-              {/* Minute */}
-              <input
-                type="text"
-                inputMode="numeric"
-                value={minuteField}
-                onChange={e => handleTimeInput(e.target.value, 'minute')}
-                onBlur={handleMinuteBlur}
-                maxLength={2}
-                className="w-9 border-b-2 border-border bg-transparent text-center text-xl font-semibold text-foreground outline-none"
-                aria-label="Minute"
-              />
-              {/* AM/PM */}
-              <div className="ml-1 flex flex-col gap-1">
-                {(['AM', 'PM'] as const).map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    onClick={() => setMeridiem(m)}
-                    className={cn(
-                      'rounded px-2 py-0.5 text-xs font-semibold transition',
-                      meridiem === m
-                        ? 'bg-[var(--brand-action)] text-white'
-                        : 'border border-border bg-background text-muted-foreground hover:border-[var(--brand)]'
-                    )}
-                  >
-                    {m}
-                  </button>
-                ))}
-              </div>
+            <div className="relative bg-muted px-14">
+              <WheelGroup>
+                <Wheel
+                  label="Hour"
+                  items={HOURS}
+                  value={time.hour % 12}
+                  onChange={(i) => setTime((t) => ({ ...t, hour: i + (t.hour >= 12 ? 12 : 0) }))}
+                  loop
+                />
+                <Wheel
+                  label="Minute"
+                  items={MINUTES}
+                  value={time.minute}
+                  onChange={(minute) => setTime((t) => ({ ...t, minute }))}
+                  loop
+                  notchStep={5}
+                />
+                <Wheel
+                  label="AM or PM"
+                  items={MERIDIEMS}
+                  value={isPM ? 1 : 0}
+                  onChange={(i) => setTime((t) => ({ ...t, hour: (t.hour % 12) + i * 12 }))}
+                />
+              </WheelGroup>
               {/* Remove time */}
               <button
                 type="button"
                 onClick={() => setTimeEnabled(false)}
-                className="ml-auto tap-target flex items-center justify-center rounded-full text-muted-foreground transition hover:bg-muted hover:text-foreground"
+                className="absolute top-1/2 right-2 -translate-y-1/2 tap-target flex items-center justify-center rounded-full text-muted-foreground transition hover:bg-muted hover:text-foreground"
                 aria-label="Remove time"
               >
                 <X size={16} />

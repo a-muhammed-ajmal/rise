@@ -629,6 +629,39 @@
 .picker-in { animation: pickerIn 280ms var(--ease-pop); }
 @keyframes pickerIn { from { opacity: 0; transform: translateY(24px) scale(0.97); } }
 
+/* A time wheel (components/ui/wheel-picker.tsx): five rows of 36px, or three on
+   a short screen so that Save stays in view. The padding is what lets the first
+   and the last row reach the middle. */
+.wheel {
+  --wheel-height: 180px;
+  height: var(--wheel-height);
+  padding-block: calc((var(--wheel-height) - 36px) / 2);
+  overflow-y: scroll;
+  overscroll-behavior: contain;
+  scroll-snap-type: y mandatory;
+  scrollbar-width: none;
+  mask-image: linear-gradient(transparent, #000 35%, #000 65%, transparent);
+}
+.wheel::-webkit-scrollbar { display: none; }
+.wheel-row { scroll-snap-align: center; }
+@media (max-height: 740px) {
+  .wheel { --wheel-height: 108px; }
+}
+/* Rows tilt away towards the edges, as on a real dial. */
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .wheel-row {
+      animation: wheelTurn linear both;
+      animation-timeline: view();
+    }
+  }
+}
+@keyframes wheelTurn {
+  0%   { transform: perspective(320px) rotateX(-62deg); }
+  50%  { transform: none; }
+  100% { transform: perspective(320px) rotateX(62deg); }
+}
+
 /* A dialog's header: the module's tint fading into the dialog. */
 .dialog-header--toned {
   background: linear-gradient(180deg, var(--tone-tint) 0%, transparent 100%);

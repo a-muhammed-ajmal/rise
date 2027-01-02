@@ -90,7 +90,7 @@ Use the fixed scale, no fluid clamp(). Titles of 20px and above use -0.02em trac
 - Menus and select lists are 14px cards with `--shadow-menu` and rows of at least 44px on touch, 36px from md. A delete item uses `variant="destructive"` below a separator. A select list opens under its field and never covers it. `SelectValue` shows the raw stored value unless it is given a label, so give it one.
 - Dialogs: pass `icon` and `tone` to `DialogHeader` for the module's icon on a soft wash of its colour, or `media` for a picture. `DialogFooter` holds the actions on a faint band.
 - `ConfirmDialog` is centred: a large icon with a halo, the question, what happens, then Cancel and the action side by side.
-- Date, duration and repeat pickers open through `PickerOverlay`, above any dialog: at the bottom on a phone, in the middle from md. It catches Escape itself, so the form underneath stays open. In a form use `DateField`; for a colour, `ColorSwatches`.
+- Date, duration and repeat pickers open through `PickerOverlay`, above any dialog: at the bottom on a phone, in the middle from md. It catches Escape itself, so the form underneath stays open. In a form use `DateField`; for a colour, `ColorSwatches`. A time or a duration is turned on `Wheel`s in a `WheelGroup` (`components/ui/wheel-picker.tsx`), never typed.
 - An empty list uses `EmptyState` (icon, one sentence, the action that fills it). A round add button uses `Fab`. Toasts follow the theme (components/ui/toaster.tsx).
 
 ## Home and Finance reference patterns

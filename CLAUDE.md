@@ -12,7 +12,7 @@ RISE is a single-user personal AI operating system that consolidates task manage
 
 - **Zero Regressions:** Ensure all 8 core functional modules render and operate error-free across updates.
 - **Architectural Parity:** Extend or remediate capabilities matching localized component and hook implementation styles.
-- **Testing Standard:** Maintain ≥ 85% Vitest line coverage strictly inside `lib/**` paths (excluding `lib/types/`). Current: 2083 tests, 99.20% lines — target met.
+- **Testing Standard:** Maintain ≥ 85% Vitest line coverage strictly inside `lib/**` paths (excluding `lib/types/`). Current: 2093 tests, 99.20% lines — target met.
 - **Authorization Verification:** Enforce explicit confirmation dialog gates for destructive AI assistant operations—never bypass `APPROVAL_TOOLS`.
 
 ## Tech Stack & Core Constraints
@@ -372,7 +372,8 @@ components/
   brand/                    RiseLogo — the only place the three-leaf mark is rendered; inline SVG,
                             `plate` variant for dark surfaces. Never hardcode the mark elsewhere.
   ui/                       Core design architecture primitive assets (@base-ui/react), plus icon-tile, launch-tile,
-                            row-menu-trigger, empty-state, fab, color-swatches, text-links and toaster
+                            row-menu-trigger, empty-state, fab, color-swatches, text-links, toaster and
+                            wheel-picker (the turning numbers for a time or a duration)
   layout/                   Universal frame shells: Sidebar (Desktop), BottomNav (Mobile, max 5 items), Topbar;
                             page-sync.tsx keeps Home and Analytics current and names what failed to load
   search/                   Ctrl/Cmd + K: search-launcher.tsx (button and shortcut) loads command-palette.tsx when opened

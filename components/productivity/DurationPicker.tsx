@@ -1,8 +1,8 @@
 'use client'
 
 import { useState } from 'react'
-import { ChevronUp, ChevronDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Wheel, WheelGroup } from '@/components/ui/wheel-picker'
 
 interface DurationPickerProps {
   value: number // total minutes
@@ -12,10 +12,14 @@ interface DurationPickerProps {
 
 export function DurationPicker({ value, onChange, onClose }: DurationPickerProps) {
   const [hours, setHours] = useState(() => Math.floor(value / 60))
-  const [minutes, setMinutes] = useState(() => {
-    const m = value % 60
-    return Math.round(m / 5) * 5 % 60
-  })
+  const [minutes, setMinutes] = useState(() => value % 60)
+
+  // Steps of five minutes. A length set elsewhere, such as 33 minutes or 30
+  // hours, gets its own row so that saving does not change it.
+  const [hourChoices] = useState(() => Array.from({ length: Math.max(24, hours + 1) }, (_, i) => i))
+  const [minuteChoices] = useState(() =>
+    [...new Set([...Array.from({ length: 12 }, (_, i) => i * 5), minutes])].sort((a, b) => a - b)
+  )
 
   const headerLabel = (() => {
     if (!hours && !minutes) return '—'
@@ -24,19 +28,6 @@ export function DurationPicker({ value, onChange, onClose }: DurationPickerProps
     if (minutes > 0) parts.push(`${minutes}m`)
     return parts.join(' ')
   })()
-
-  function adjustHours(delta: number) {
-    setHours(h => Math.max(0, Math.min(23, h + delta)))
-  }
-
-  function adjustMinutes(delta: number) {
-    setMinutes(m => {
-      const next = m + delta * 5
-      if (next < 0) return 55
-      if (next >= 60) return 0
-      return next
-    })
-  }
 
   function handleSave() {
     onChange(hours * 60 + minutes)
@@ -57,57 +48,25 @@ export function DurationPicker({ value, onChange, onClose }: DurationPickerProps
         <p className="mt-0.5 text-2xl font-semibold text-foreground">{headerLabel}</p>
       </div>
 
-      {/* Hour / minute spinners */}
-      <div className="flex items-start justify-center gap-6 px-4 py-5">
-        {/* Hours */}
-        <div className="flex flex-col items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => adjustHours(1)}
-            className="w-11 h-11 flex items-center justify-center rounded-full border border-border text-muted-foreground hover:bg-accent hover:text-accent-foreground active:scale-95 transition-[color,background-color,transform]"
-            aria-label="Increase hours"
-          >
-            <ChevronUp className="w-5 h-5" />
-          </button>
-          <span className="text-3xl font-semibold tabular-nums w-12 text-center">
-            {hours.toString().padStart(2, '0')}
-          </span>
-          <button
-            type="button"
-            onClick={() => adjustHours(-1)}
-            className="w-11 h-11 flex items-center justify-center rounded-full border border-border text-muted-foreground hover:bg-accent hover:text-accent-foreground active:scale-95 transition-[color,background-color,transform]"
-            aria-label="Decrease hours"
-          >
-            <ChevronDown className="w-5 h-5" />
-          </button>
-          <span className="text-xs text-muted-foreground font-medium mt-0.5">hours</span>
-        </div>
-
-        <span className="text-2xl font-semibold text-muted-foreground mt-13">:</span>
-
-        {/* Minutes */}
-        <div className="flex flex-col items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => adjustMinutes(1)}
-            className="w-11 h-11 flex items-center justify-center rounded-full border border-border text-muted-foreground hover:bg-accent hover:text-accent-foreground active:scale-95 transition-[color,background-color,transform]"
-            aria-label="Increase minutes"
-          >
-            <ChevronUp className="w-5 h-5" />
-          </button>
-          <span className="text-3xl font-semibold tabular-nums w-12 text-center">
-            {minutes.toString().padStart(2, '0')}
-          </span>
-          <button
-            type="button"
-            onClick={() => adjustMinutes(-1)}
-            className="w-11 h-11 flex items-center justify-center rounded-full border border-border text-muted-foreground hover:bg-accent hover:text-accent-foreground active:scale-95 transition-[color,background-color,transform]"
-            aria-label="Decrease minutes"
-          >
-            <ChevronDown className="w-5 h-5" />
-          </button>
-          <span className="text-xs text-muted-foreground font-medium mt-0.5">minutes</span>
-        </div>
+      <div className="bg-muted px-5">
+        <WheelGroup>
+          <Wheel
+            label="Hours"
+            items={hourChoices.map((h) => `${h} h`)}
+            value={hours}
+            onChange={setHours}
+            loop
+            className="w-24"
+          />
+          <Wheel
+            label="Minutes"
+            items={minuteChoices.map((m) => `${m} min`)}
+            value={minuteChoices.indexOf(minutes)}
+            onChange={(i) => setMinutes(minuteChoices[i])}
+            loop
+            className="w-24"
+          />
+        </WheelGroup>
       </div>
 
       {/* Footer — matches DateTimePicker footer exactly */}
